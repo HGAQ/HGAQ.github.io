@@ -124,7 +124,10 @@ main { max-width: 1060px; margin: 0 auto; padding: 20px 16px 88px; }
 .huge { font-size: clamp(42px, 11vw, 62px); font-weight: 800; line-height: 1.15; letter-spacing: -.01em; }
 .huge .sym { font-size: .6em; font-weight: 600; }
 .note-cta { display: flex; gap: 10px; margin-top: 18px; }
-.sync { font-size: 14px; margin-top: 8px; opacity: .92; }
+.sync { font-size: 14px; margin-top: 8px; }
+.sync.local { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.sync.local .on-note { font-size: 14px; padding: 5px 12px; }
+.wn-local { margin-left: auto; border: 1px solid rgb(255 255 255 / .6); border-radius: 3px; padding: 1px 8px; font-size: 13px; background: var(--note); }
 
 .who-picker { padding: 20px 0 4px; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }

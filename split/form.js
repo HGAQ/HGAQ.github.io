@@ -331,7 +331,7 @@ export function expenseForm(gid, txId) {
       h('button.primary', { type: 'submit' }, '保存'),
       old ? h('button.danger', { type: 'button', onclick: () => { close(); removeTx(gid, old.id); } }, '删除') : null));
     paintCats(); drawPay(); drawSplit(); amount.start();
-    setTimeout(() => { if (!old) amount.input.focus(); }, 30);
+    if (!old) amount.input.autofocus = true; // 对话框打开时光标直接落在金额上
     return form;
   });
 }

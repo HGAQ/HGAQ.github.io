@@ -71,7 +71,8 @@ function walletNote(g) {
   return h('a.wallet-note', { href: `#/g/${g.id}`, class: noteClass(g) }, rosette(g.id),
     h('span.wn-name', null, g.meta.name),
     h('span.wn-people', null, members(g).map((m) => m.name).join('、')),
-    h('span.wn-bal', null, me ? [h('span', null, balanceWords(v)), v ? money(Math.abs(v), g.meta.cur) : null] : '还没选你是谁'));
+    h('span.wn-bal', null, me ? [h('span', null, balanceWords(v)), v ? money(Math.abs(v), g.meta.cur) : null] : '还没选你是谁',
+      store.cloudReady && !store.isCloud(g.id) ? h('span.wn-local', null, '仅本机') : null));
 }
 
 function welcome() {
@@ -110,6 +111,7 @@ function groupForm(close) {
         id, meta: { name: name.value.trim(), cur: code.value, note: count % 6, simplify: 1, c: now, u: now },
         members: Object.fromEntries(people.map((p) => [p.id, p])), tx: {},
       }, people[0].id);
+      if (store.cloudReady) store.enableCloud(id); // 新群组直接存到云端；没网时先存本机，联网后自动补传
       close?.();
       go(`#/g/${id}`);
       return undefined;
@@ -117,6 +119,7 @@ function groupForm(close) {
   },
   h('div.two', null, field('群组名称', name), field('结算币种', code)),
   h('div.two', null, field('你的名字', mine), field('其他人', rest, h('p.hint', null, '用顿号或逗号隔开，之后还能再加。'))),
+  store.cloudReady ? h('p.hint', null, '账目会存到云端，拿到分享链接的人才能打开。') : null,
   err,
   h('div.form-foot', null, h('button.primary', { type: 'submit' }, '建立群组')));
 }
@@ -142,7 +145,7 @@ function groupPage(g, tab) {
     h('div.note-bal', null, me
       ? [h('span', null, balanceWords(v)), v ? money(Math.abs(v), g.meta.cur, { cls: 'huge' }) : null]
       : h('span', null, '选一下你是谁，就能看到你的余额。')),
-    store.isCloud(g.id) ? syncBadge(g.id) : null,
+    store.isCloud(g.id) ? syncBadge(g.id) : store.cloudReady ? localBadge(g.id) : null,
     h('div.note-cta', null,
       h('button.on-note.solid', { type: 'button', onclick: () => (alone ? needPeople(g.id) : expenseForm(g.id)) }, '记一笔'),
       h('button.on-note.line', { type: 'button', onclick: () => (alone ? needPeople(g.id) : paymentForm(g.id)) }, '记还款')));
@@ -160,7 +163,18 @@ function needPeople(id) { toast('先加上至少一个群友。'); settingsSheet
 
 function syncBadge(id) {
   const s = store.syncStatus(id);
-  return h('p.sync', { 'data-s': s }, s === 'ok' ? '已同步' : s === 'busy' ? '正在同步…' : '暂时连不上，改动先存在本机，联网后自动补上');
+  return h('p.sync', { 'data-s': s }, s === 'ok' ? '已同步到云端' : s === 'busy' ? '正在同步…' : '暂时连不上，改动先存在本机，联网后自动补上');
+}
+
+function localBadge(id) {
+  return h('div.sync.local', null, h('span', null, '只存在这台设备上，群友看不到'),
+    h('button.on-note.line', {
+      type: 'button', onclick: async (e) => {
+        e.target.disabled = true;
+        e.target.textContent = '正在上传…';
+        toast((await store.enableCloud(id)) ? '已开启同步，点“分享”把链接发给群友' : '暂时连不上，联网后会自动上传');
+      },
+    }, '开启同步'));
 }
 
 function whoPicker(g) {
