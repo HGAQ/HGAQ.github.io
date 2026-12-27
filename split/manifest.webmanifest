@@ -1,0 +1,16 @@
+{
+  "name": "AA 账本",
+  "short_name": "AA 账本",
+  "description": "和室友、旅伴一起记账，自动算清谁该给谁。",
+  "lang": "zh-CN",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#F1F3F7",
+  "theme_color": "#A3243B",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}
