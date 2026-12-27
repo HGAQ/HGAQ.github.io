@@ -16,14 +16,19 @@ const CUR = new Map(CURRENCIES.map((c) => [c.code, c]));
 export const cur = (code) => CUR.get(code) || CUR.get('USD');
 
 export const CATEGORIES = [
-  ['food', '餐', '吃饭'], ['grocery', '菜', '买菜超市'], ['rent', '房', '房租'],
-  ['utility', '电', '水电网'], ['transit', '车', '交通'], ['flight', '机', '机票'],
-  ['hotel', '宿', '住宿'], ['fun', '玩', '娱乐门票'], ['shop', '购', '购物'],
-  ['home', '家', '家居日用'], ['health', '医', '医疗'], ['gift', '礼', '礼物'],
-  ['other', '杂', '其他'],
-].map(([id, glyph, name]) => ({ id, glyph, name }));
+  ['food', 'fork-knife', '吃饭'], ['grocery', 'shopping-cart', '买菜'], ['rent', 'house', '房租'],
+  ['utility', 'lightning', '水电网'], ['transit', 'car', '交通'], ['flight', 'airplane-tilt', '机票'],
+  ['hotel', 'bed', '住宿'], ['fun', 'film-slate', '娱乐'], ['shop', 'shopping-bag', '购物'],
+  ['home', 'armchair', '家居'], ['health', 'first-aid-kit', '医疗'], ['gift', 'gift', '礼物'],
+  ['other', 'receipt', '其他'],
+].map(([id, icon, name]) => ({ id, icon, name }));
 const CAT = new Map(CATEGORIES.map((c) => [c.id, c]));
 export const cat = (id) => CAT.get(id) || CAT.get('other');
+
+export const TYPES = [
+  ['trip', 'airplane-tilt', '旅行'], ['home', 'house', '合租'], ['couple', 'heart', '情侣'], ['other', 'users-three', '其他'],
+].map(([id, icon, name]) => ({ id, icon, name }));
+export const groupType = (g) => TYPES.find((t) => t.id === g.meta.type) || TYPES[3];
 
 const GUESS = [
   ['flight', /机票|航班|flight|airline|airfare/i],
@@ -108,7 +113,7 @@ export function apportion(total, weights, seed = '') {
 const sumOf = (o) => Object.values(o || {}).reduce((a, b) => a + b, 0);
 
 /**
- * 拆分方式 m：
+ * 拆分方式 m（界面只提供前三种，sh 和 adj 是旧账单留下的）：
  *   eq  平分      s = {人: 1}
  *   ex  按金额    s = {人: 最小单位金额}
  *   pct 按百分比  s = {人: 百分比 × 100}，总和 10000
@@ -181,39 +186,6 @@ export function balances(g) {
   return net;
 }
 
-/** 按每笔账直接算谁欠谁，只把同两人之间的互相抵消。 */
-export function directDebts(g) {
-  const owe = new Map();
-  const add = (from, to, v) => {
-    if (from === to || !v) return;
-    const [x, y, sign] = from < to ? [from, to, 1] : [to, from, -1];
-    const key = x + '|' + y;
-    owe.set(key, (owe.get(key) || 0) + sign * v);
-  };
-  for (const t of liveTx(g)) {
-    const net = txNet(t, g.meta.cur);
-    const deb = Object.keys(net).filter((k) => net[k] < 0).sort().map((k) => [k, -net[k]]);
-    const cre = Object.keys(net).filter((k) => net[k] > 0).sort().map((k) => [k, net[k]]);
-    let j = 0;
-    for (const [d, amt] of deb) {
-      let rest = amt;
-      while (rest > 0 && j < cre.length) {
-        const pay = Math.min(rest, cre[j][1]);
-        add(d, cre[j][0], pay);
-        rest -= pay; cre[j][1] -= pay;
-        if (!cre[j][1]) j++;
-      }
-    }
-  }
-  const out = [];
-  for (const [key, v] of owe) {
-    if (!v) continue;
-    const [x, y] = key.split('|');
-    out.push(v > 0 ? { from: x, to: y, a: v } : { from: y, to: x, a: -v });
-  }
-  return out.sort((p, q) => q.a - p.a || (p.from + p.to < q.from + q.to ? -1 : 1));
-}
-
 function greedy(entries) {
   const deb = entries.filter((e) => e[1] < 0).map(([id, v]) => [id, -v]);
   const cre = entries.filter((e) => e[1] > 0).map(([id, v]) => [id, v]);
@@ -263,65 +235,8 @@ export function simplifyDebts(net) {
   return out.sort((p, q) => q.a - p.a || (p.from + p.to < q.from + q.to ? -1 : 1));
 }
 
-export const settlements = (g) => (g.meta.simplify ? simplifyDebts(balances(g)) : directDebts(g));
-
-// ---------- 统计 ----------
-
-export function stats(g, { from = '', to = '9999' } = {}) {
-  const base = g.meta.cur;
-  const res = { total: 0, count: 0, byCat: {}, byMonth: {}, paid: {}, owed: {} };
-  for (const t of liveTx(g)) {
-    if (t.k !== 'e' || t.d < from || t.d > to) continue;
-    const l = ledger(t, base);
-    res.total += l.total; res.count++;
-    res.byCat[t.cat] = (res.byCat[t.cat] || 0) + l.total;
-    const mon = t.d.slice(0, 7);
-    res.byMonth[mon] = (res.byMonth[mon] || 0) + l.total;
-    for (const [id, v] of Object.entries(l.paid)) res.paid[id] = (res.paid[id] || 0) + v;
-    for (const [id, v] of Object.entries(l.owed)) res.owed[id] = (res.owed[id] || 0) + v;
-  }
-  return res;
-}
-
-// ---------- 日期与重复账单 ----------
-
 const pad = (n) => String(n).padStart(2, '0');
 export const isoDate = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-
-/** 下一期的日期。每月重复按 anchor（原定几号）算，31 号遇到小月落在当月最后一天，下个月再回到 31 号。 */
-export function nextDate(d, rep, anchor) {
-  const [y, m, day] = d.split('-').map(Number);
-  if (rep !== 'm') return isoDate(new Date(y, m - 1, day + (rep === 'w' ? 7 : 14)));
-  const last = new Date(y, m + 1, 0).getDate();
-  return isoDate(new Date(y, m, Math.min(anchor || day, last)));
-}
-
-// 一串重复账单共用前 11 位编号，第 n 期的编号是「前缀 + x + n」。
-const ROOT = 11;
-export const nextId = (id) => `${id.slice(0, ROOT)}x${(Number(id.slice(ROOT + 1)) || 0) + 1}`;
-/** 重复设置只在最新一期上生效；下一期已经存在（哪怕被删了）就说明它不是最新的。 */
-export const isRepeatHead = (g, t) => !!t.rep && !g.tx[nextId(t.id)];
-
-/**
- * 补上到期的重复账单。编号和时间戳都由账单本身推出，所以几台设备各自补，合并后仍只有一份，
- * 而且时间戳早于任何人工修改，不会盖掉别人的编辑。
- */
-export function dueRepeats(g, today) {
-  const out = [];
-  for (const start of liveTx(g)) {
-    if (!isRepeatHead(g, start)) continue;
-    let t = start;
-    for (let i = 0; i < 400; i++) {
-      const d = nextDate(t.d, t.rep, t.ra);
-      if (d > today) break;
-      const u = Date.parse(d) - 14 * 3600e3;
-      t = { ...t, id: nextId(t.id), d, c: u, u };
-      delete t.ub;
-      out.push(t);
-    }
-  }
-  return out;
-}
 
 // ---------- 编号、清洗、合并 ----------
 
@@ -377,8 +292,6 @@ export function cleanTx(t) {
   o.pay = amounts(t.pay);
   o.s = amounts(t.s, o.m === 'adj');
   if (sumOf(o.pay) !== o.a || splitExpense(o).error) return null;
-  if (['w', 'b', 'm'].includes(t.rep)) o.rep = t.rep;
-  if (o.rep === 'm' && t.ra >= 1 && t.ra <= 31) o.ra = int(t.ra);
   return o;
 }
 
@@ -390,7 +303,7 @@ export function cleanGroup(g) {
     id: g.id,
     meta: {
       name: str(meta.name, 60) || '未命名群组', cur: CUR.has(meta.cur) ? meta.cur : 'USD',
-      note: int(meta.note) % 6, simplify: meta.simplify ? 1 : 0, c: time(meta.c), u: time(meta.u),
+      type: TYPES.some((t) => t.id === meta.type) ? meta.type : 'other', c: time(meta.c), u: time(meta.u),
     },
     members: {}, tx: {},
   };
@@ -431,7 +344,7 @@ export function diffPaths(mine, theirs) {
   return out;
 }
 
-// ---------- 链接与导出 ----------
+// ---------- 旧版分享链接（账目直接写在链接里） ----------
 
 const b64 = (bytes) => {
   let s = '';
@@ -450,32 +363,4 @@ export async function unpackGroup(s) {
     const bytes = await pipe(unb64(s), new DecompressionStream('deflate-raw'));
     return cleanGroup(JSON.parse(new TextDecoder().decode(bytes)));
   } catch { return null; }
-}
-
-export function toCSV(g) {
-  const ms = members(g);
-  const base = g.meta.cur;
-  const extra = Object.values(g.members).filter((m) => m.del);
-  const all = [...ms, ...extra];
-  const name = (id) => g.members[id]?.name || '?';
-  // 以 = + - @ 开头的文字在 Excel 里会被当成公式，前面加一个单引号
-  const q = (v) => {
-    let s = String(v);
-    if (/^[=+\-@\t]/.test(s) && !/^-?\d+(\.\d+)?$/.test(s)) s = "'" + s;
-    return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-  };
-  const num = (v, c) => formatPlain(v, c, false).replace('−', '-');
-  const rows = [['日期', '内容', '类别', '金额', '币种', `折合${base}`, '付款人', ...all.map((m) => m.name), '备注']];
-  for (const t of liveTx(g).sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : a.c - b.c))) {
-    const net = txNet(t, base);
-    rows.push([
-      t.d, t.k === 'p' ? `${name(t.from)} 还给 ${name(t.to)}` : t.t, t.k === 'p' ? '还款' : cat(t.cat).name,
-      num(t.a, t.cur), t.cur, num(toBase(t.a, t.cur, base, t.r), base),
-      t.k === 'p' ? name(t.from) : Object.keys(t.pay).filter((k) => t.pay[k]).map(name).join('、'),
-      ...all.map((m) => num(net[m.id] || 0, base)), t.n || '',
-    ]);
-  }
-  const net = balances(g);
-  rows.push(['', '余额', '', '', base, '', '', ...all.map((m) => num(net[m.id] || 0, base)), '']);
-  return '\ufeff' + rows.map((r) => r.map(q).join(',')).join('\r\n');
 }

@@ -1,13 +1,13 @@
 // 本机存储与云端同步。界面只和这里打交道，不直接碰 localStorage 或网络。
-import { SYNC_URL } from './config.js';
+import { SYNC_URL } from './config.js?v=4';
 import {
-  cleanGroup, cleanTx, cleanMember, mergeGroup, diffPaths, same, dueRepeats, isoDate, isId,
-} from './core.js';
+  cleanGroup, cleanTx, cleanMember, mergeGroup, diffPaths, same, isId,
+} from './core.js?v=4';
 
 const KEY = 'aa:g:';
 const groups = new Map();
 const listeners = new Set();
-let prefs = { me: {}, cloud: {}, seen: {} };
+let prefs = { me: {}, cloud: {}, seen: {}, name: '' };
 let broken = false;
 
 const read = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
@@ -25,7 +25,7 @@ export const storageBroken = () => broken;
 
 export function load() {
   const p = read('aa:prefs');
-  if (p && typeof p === 'object') prefs = { me: p.me || {}, cloud: p.cloud || {}, seen: p.seen || {} };
+  if (p && typeof p === 'object') prefs = { me: p.me || {}, cloud: p.cloud || {}, seen: p.seen || {}, name: typeof p.name === 'string' ? p.name : '' };
   try {
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
@@ -34,7 +34,6 @@ export function load() {
       if (g) groups.set(g.id, g);
     }
   } catch { broken = true; }
-  for (const id of groups.keys()) fillRepeats(id);
 }
 
 export const allGroups = () =>
@@ -46,6 +45,9 @@ export const getMe = (id) => {
 };
 const savePrefs = () => write('aa:prefs', prefs);
 export function setMe(id, mid) { prefs.me[id] = mid; savePrefs(); emit(); }
+/** 上次用的名字，下次建群或加入时自动填上。 */
+export const myName = () => prefs.name;
+export function setMyName(n) { prefs.name = n; savePrefs(); }
 export function markSeen(id) { prefs.seen[id] = Date.now(); savePrefs(); }
 
 /** 改群组的唯一入口。fn 拿到一份副本，改完后自动盖时间戳、保存、上传。 */
@@ -65,7 +67,6 @@ export function commit(id, fn) {
   });
   put(g);
   push(id, old);
-  fillRepeats(id);
   emit();
 }
 
@@ -88,7 +89,6 @@ export function absorb(incoming) {
   prefs.seen[merged.id] = Date.now();
   savePrefs();
   if (old) push(merged.id, old);
-  fillRepeats(merged.id);
   emit();
   return { isNew: !old, changed: n };
 }
@@ -102,15 +102,6 @@ export function removeLocal(id) {
   emit();
 }
 
-function fillRepeats(id) {
-  const g = groups.get(id);
-  const due = dueRepeats(g, isoDate(new Date()));
-  if (!due.length) return;
-  const old = structuredClone(g);
-  for (const t of due) g.tx[t.id] = t;
-  put(g);
-  push(id, old);
-}
 
 // 同一浏览器开了两个标签页时互相跟上
 addEventListener('storage', (e) => {
@@ -159,7 +150,7 @@ export function reconcile(id) {
         const local = groups.get(id);
         if (!local && !remote) break;
         const merged = mergeGroup(local, remote);
-        if (!local || !same(local, merged)) { put(merged); fillRepeats(id); emit(); }
+        if (!local || !same(local, merged)) { put(merged); emit(); }
         const paths = diffPaths(groups.get(id), remote);
         if (Object.keys(paths).length) await patch(id, paths);
       } while (job.again && groups.has(id));
@@ -216,7 +207,3 @@ if (cloudReady) {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshAll(); });
   setInterval(() => { for (const [id, s] of status) if (s === 'off' && isCloud(id)) reconcile(id); }, 30000);
 }
-// 应用一直开着跨过零点时，也补上当天到期的重复账单
-document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) { for (const id of groups.keys()) fillRepeats(id); emit(); }
-});
