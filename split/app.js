@@ -147,8 +147,8 @@ function groupPage(g, tab) {
       : h('span', null, '选一下你是谁，就能看到你的余额。')),
     store.isCloud(g.id) ? syncBadge(g.id) : store.cloudReady ? localBadge(g.id) : null,
     h('div.note-cta', null,
-      h('button.on-note.solid', { type: 'button', onclick: () => (alone ? needPeople(g.id) : expenseForm(g.id)) }, '记一笔'),
-      h('button.on-note.line', { type: 'button', onclick: () => (alone ? needPeople(g.id) : paymentForm(g.id)) }, '记还款')));
+      h('button.on-note.solid', { type: 'button', onclick: () => (alone ? needPeople(g.id, () => expenseForm(g.id)) : expenseForm(g.id)) }, '记一笔'),
+      h('button.on-note.line', { type: 'button', onclick: () => (alone ? needPeople(g.id, () => paymentForm(g.id)) : paymentForm(g.id)) }, '记还款')));
   return h('main.group', { class: noteClass(g) }, head,
     me ? null : whoPicker(g),
     h('div.cols', null,
@@ -159,7 +159,25 @@ function groupPage(g, tab) {
       wide.matches ? h('aside.rail', null, settleTab(g, me, net)) : null));
 }
 
-function needPeople(id) { toast('先加上至少一个群友。'); settingsSheet(id); }
+/** 群组里只有一个人时先问和谁分，加完直接接着做刚才要做的事。 */
+function needPeople(id, next) {
+  sheet('和谁一起分？', (close) => {
+    const inp = h('input', { placeholder: '小李、小王、Alex', autocomplete: 'off', autofocus: true });
+    const err = h('p.error', { role: 'alert', hidden: true });
+    return h('form.form', {
+      onsubmit: (e) => {
+        e.preventDefault();
+        if (!addMembers(id, inp.value, (t) => { err.textContent = t; err.hidden = false; })) return;
+        close();
+        next?.();
+      },
+    },
+    h('p', null, '现在群组里只有你一个人，先写上其他人的名字。'),
+    field('其他人的名字', inp, h('p.hint', null, '几个人就用顿号或逗号隔开。')), err,
+    h('div.form-foot', null, h('button.primary', { type: 'submit' }, next ? '添加并继续' : '添加')),
+    h('p.hint', null, '也可以', h('button.link', { type: 'button', onclick: () => { close(); shareSheet(id); } }, '把链接发给群友'), '，他们打开后自己加名字。'));
+  });
+}
 
 function syncBadge(id) {
   const s = store.syncStatus(id);
@@ -211,6 +229,16 @@ function addMember(id, raw, fail) {
   return m.id;
 }
 
+/** 一次加几个人。有一个名字不行就都不加，免得只加了一半。 */
+function addMembers(id, raw, fail) {
+  const names = splitNames(raw);
+  if (!names.length) { fail('写上至少一个名字。'); return false; }
+  const dup = names.find((n) => members(store.getGroup(id)).some((m) => m.name === n));
+  if (dup) { fail(`已经有一位 ${dup} 了，换个名字区分一下。`); return false; }
+  for (const n of names) addMember(id, n, fail);
+  return true;
+}
+
 // --- 账单 ---
 
 let query = '';
@@ -222,7 +250,7 @@ function billsTab(g, me) {
     return h('div.empty', null, h('h2', null, '还没有账单'),
       h('p', null, members(g).length < 2 ? '先加上群友，再记第一笔。' : '谁先垫了钱，就从那笔开始记。'),
       members(g).length < 2
-        ? h('button.primary', { type: 'button', onclick: () => addMemberSheet(g.id) }, '添加成员')
+        ? h('button.primary', { type: 'button', onclick: () => needPeople(g.id) }, '添加成员')
         : h('button.primary', { type: 'button', onclick: () => expenseForm(g.id) }, '记一笔'));
   }
   const list = h('div.bills');
@@ -418,7 +446,7 @@ function settingsSheet(id) {
               },
             }, icon('x')));
         })),
-        h('form.inline', { onsubmit: (e) => { e.preventDefault(); if (addMember(id, add.value, (t) => { err.textContent = t; err.hidden = false; })) { draw(); box.querySelector('form.inline input').focus(); } } }, add, h('button.small', { type: 'submit' }, '添加')),
+        h('form.inline', { onsubmit: (e) => { e.preventDefault(); if (addMembers(id, add.value, (t) => { err.textContent = t; err.hidden = false; })) { draw(); box.querySelector('form.inline input').focus(); } } }, add, h('button.small', { type: 'submit' }, '添加')),
         err),
       h('div.field', null, h('span.label', null, '导出'),
         h('div.btn-row', null,
