@@ -2,9 +2,9 @@
 import {
   CURRENCIES, CATEGORIES, cur, cat, guessCategory, parseAmount, formatMoney, formatInput,
   splitExpense, apportion, toBase, members, isoDate, newId,
-} from './core.js?v=4';
-import { h, icon, iconBtn, tile, avatar, sheet, select, toast, dayText } from './ui.js?v=4';
-import { getGroup, getMe, commit } from './store.js?v=4';
+} from './core.js?v=5';
+import { h, icon, iconBtn, tile, avatar, sheet, select, toast, dayText } from './ui.js?v=5';
+import { getGroup, getMe, commit } from './store.js?v=5';
 
 const today = () => isoDate(new Date());
 const fmtRate = (r) => String(Number(r.toPrecision(6)));
@@ -38,19 +38,19 @@ function peopleFor(g, ids = []) {
 function pickMember(title, people, me, value, onpick) {
   sheet(title, (close) => h('ul.rows', null, people.map((p) => h('li', null,
     h('button.row', { type: 'button', onclick: () => { close(); onpick(p.id); } },
-      avatar(p), h('span.grow', null, p.id === me ? '你' : p.name), p.id === value ? h('span.on', null, icon('check')) : null)))));
+      avatar(p), h('span.grow', null, p.id === me ? 'You' : p.name), p.id === value ? h('span.on', null, icon('check')) : null)))));
 }
 
 /** 日期按钮：显示「今天」或日期，点开系统日历。 */
 function dateChip(value, onchange) {
   const text = h('span');
-  const inp = h('input', { type: 'date', value, tabIndex: -1, 'aria-label': '日期', onchange: () => { if (!inp.value) inp.value = value; paint(); onchange(inp.value); } });
-  const paint = () => { text.textContent = inp.value === today() ? '今天' : dayText(inp.value).md; };
+  const inp = h('input', { type: 'date', value, tabIndex: -1, 'aria-label': 'Date', onchange: () => { if (!inp.value) inp.value = value; paint(); onchange(inp.value); } });
+  const paint = () => { text.textContent = inp.value === today() ? 'Today' : dayText(inp.value).md; };
   paint();
   return h('span.date-chip', null, h('button.chip', { type: 'button', onclick: () => { try { inp.showPicker(); } catch { inp.focus(); } } }, icon('calendar-blank'), text), inp);
 }
 
-const saveBtn = (id) => h('button.save', { type: 'submit', form: id }, '保存');
+const saveBtn = (id) => h('button.save', { type: 'submit', form: id }, 'Save');
 
 export function expenseForm(gid, txId) {
   const g = getGroup(gid);
@@ -59,7 +59,7 @@ export function expenseForm(gid, txId) {
   const base = g.meta.cur;
   const id = old?.id || newId('t');
   const people = peopleFor(g, old ? [...Object.keys(old.pay), ...Object.keys(old.s)] : []);
-  const nameOf = (pid) => (pid === me ? '你' : g.members[pid].name);
+  const nameOf = (pid) => (pid === me ? 'you' : g.members[pid].name);
 
   const st = {
     cur: old?.cur || base, d: old?.d || today(), cat: old?.cat || 'other', catSet: !!old,
@@ -75,19 +75,19 @@ export function expenseForm(gid, txId) {
     for (const [k, v] of Object.entries(src)) st[st.mode][k] = formatInput(v, st.mode === 'ex' ? old.cur : 'USD');
   }
 
-  const amt = h('input.big', { id: 'amount', value: old ? formatInput(old.a, old.cur) : '', placeholder: '0', inputMode: 'decimal', autocomplete: 'off', 'aria-label': '金额', oninput: paint });
+  const amt = h('input.big', { id: 'amount', value: old ? formatInput(old.a, old.cur) : '', placeholder: '0', inputMode: 'decimal', autocomplete: 'off', 'aria-label': 'Amount', oninput: paint });
   const title = h('input', {
-    value: old?.t || '', placeholder: '什么花费', maxLength: 80, autocomplete: 'off', 'aria-label': '内容', autofocus: !old,
+    value: old?.t || '', placeholder: 'Description', maxLength: 80, autocomplete: 'off', 'aria-label': 'Description', autofocus: !old,
     oninput: () => { if (!st.catSet) { st.cat = guessCategory(title.value); paint(); } },
   });
-  const catBtn = h('button.tile-btn', { type: 'button', 'aria-label': '类别', onclick: pickCat });
+  const catBtn = h('button.tile-btn', { type: 'button', 'aria-label': 'Category', onclick: pickCat });
   const curText = h('span');
-  const curBox = h('label.tile.cur', null, curText, select(CURRENCIES.map((c) => [c.code, `${c.code} ${c.name}`]), st.cur, (v) => { st.cur = v; st.rateSet = false; getRate(); paint(); }, { 'aria-label': '币种' }));
-  const rate = h('input.num', { value: st.rateSet ? fmtRate(old.r) : '', inputMode: 'decimal', autocomplete: 'off', placeholder: '汇率', 'aria-label': '汇率', oninput: () => { st.rateSet = true; paint(); } });
+  const curBox = h('label.tile.cur', null, curText, select(CURRENCIES.map((c) => [c.code, `${c.code} ${c.name}`]), st.cur, (v) => { st.cur = v; st.rateSet = false; getRate(); paint(); }, { 'aria-label': 'Currency' }));
+  const rate = h('input.num', { value: st.rateSet ? fmtRate(old.r) : '', inputMode: 'decimal', autocomplete: 'off', placeholder: 'Rate', 'aria-label': 'Exchange rate', oninput: () => { st.rateSet = true; paint(); } });
   const rateUnit = h('span');
   const conv = h('b.num');
   const rateRow = h('div.rate', null, rateUnit, rate, conv);
-  const payBtn = h('button.pill', { type: 'button', onclick: () => pickMember('谁付的', people, me, payer, (v) => { payer = v; paint(); }) });
+  const payBtn = h('button.pill', { type: 'button', onclick: () => pickMember('Who paid?', people, me, payer, (v) => { payer = v; paint(); }) });
   const splitBtn = h('button.pill', { type: 'button', onclick: pickSplit });
   const per = h('p.per');
 
@@ -102,12 +102,12 @@ export function expenseForm(gid, txId) {
     rate.value = '';
     const got = await fetchRate(st.cur, base, st.d);
     if (my !== ticket || st.rateSet) return;
-    if (got) rate.value = fmtRate(got); else toast('没查到汇率，手动填一下');
+    if (got) rate.value = fmtRate(got); else toast('No rate found. Enter it yourself.');
     paint();
   }
 
   function pickCat() {
-    sheet('类别', (close) => h('div.grid', null, CATEGORIES.map((c) =>
+    sheet('Category', (close) => h('div.grid', null, CATEGORIES.map((c) =>
       h('button', { type: 'button', 'aria-pressed': String(c.id === st.cat), onclick: () => { st.cat = c.id; st.catSet = true; paint(); close(); } },
         tile(c.icon, c.id, 'lg'), c.name))));
   }
@@ -120,19 +120,19 @@ export function expenseForm(gid, txId) {
       if (st.mode === 'eq') { if (st.on[p.id]) s[p.id] = 1; continue; }
       const raw = (st[st.mode][p.id] || '').trim();
       const v = raw ? parseAmount(raw, st.mode === 'ex' ? st.cur : 'USD') : 0;
-      if (v === null) return { bad: `${nameOf(p.id)}那格不是数字`, s };
+      if (v === null) return { bad: `Check the number for ${nameOf(p.id)}`, s };
       if (v) s[p.id] = v;
     }
-    if (st.mode === 'eq') return { s, bad: Object.keys(s).length ? null : '至少选一个人' };
+    if (st.mode === 'eq') return { s, bad: Object.keys(s).length ? null : 'Pick at least one person' };
     const sum = Object.values(s).reduce((x, y) => x + y, 0);
     const left = (st.mode === 'pct' ? 10000 : a || 0) - sum;
     const show = (v) => (st.mode === 'pct' ? `${v / 100}%` : formatMoney(v, st.cur));
-    return { s, left, bad: left ? (left > 0 ? `还剩 ${show(left)}` : `多了 ${show(-left)}`) : null };
+    return { s, left, bad: left ? (left > 0 ? `${show(left)} left` : `${show(-left)} over`) : null };
   }
 
   function pickSplit() {
-    const MODES = [['eq', '=', '平分'], ['ex', '1.23', '按金额'], ['pct', '%', '按比例']];
-    sheet('怎么分', () => {
+    const MODES = [['eq', 'equals', 'Equally'], ['ex', 'currency-dollar', 'Amounts'], ['pct', 'percent', 'Percent']];
+    sheet('Split', () => {
       const list = h('ul.rows');
       const foot = h('p.split-foot', { 'aria-live': 'polite' });
       const outs = {};
@@ -142,7 +142,7 @@ export function expenseForm(gid, txId) {
         const n = Object.keys(sp.s).length;
         const res = a && !sp.bad ? splitExpense({ id, a, m: st.mode, s: sp.s }).owed : {};
         for (const p of people) outs[p.id].textContent = st.mode !== 'ex' && res[p.id] ? formatMoney(res[p.id], st.cur) : '';
-        foot.textContent = sp.bad && (a || st.mode !== 'ex') ? sp.bad : st.mode === 'eq' ? `${n} 人` : '';
+        foot.textContent = sp.bad && (a || st.mode !== 'ex') ? sp.bad : st.mode === 'eq' ? `${n} ${n === 1 ? 'person' : 'people'}` : '';
         foot.classList.toggle('neg', !!sp.bad);
         paint();
       };
@@ -152,15 +152,15 @@ export function expenseForm(gid, txId) {
           const input = st.mode === 'eq'
             ? h('input', { type: 'checkbox', checked: st.on[p.id], 'aria-label': p.name, onchange: (e) => { st.on[p.id] = e.target.checked; refresh(); } })
             : h('input.num', { value: st[st.mode][p.id] || '', placeholder: '0', inputMode: 'decimal', autocomplete: 'off', 'aria-label': p.name, oninput: (e) => { st[st.mode][p.id] = e.target.value; refresh(); } });
-          return h('li', null, h('label.row', null, avatar(p), h('span.grow', null, nameOf(p.id)), out, input, st.mode === 'pct' ? '%' : null));
+          return h('li', null, h('label.row', null, avatar(p), h('span.grow', null, p.id === me ? 'You' : p.name), out, input, st.mode === 'pct' ? '%' : null));
         }));
         refresh();
       };
-      const tabs = h('div.seg', { role: 'radiogroup', 'aria-label': '怎么分' }, MODES.map(([v, t, label]) =>
-        h('label', { title: label }, h('input', { type: 'radio', name: 'mode', checked: v === st.mode, 'aria-label': label, onchange: () => { st.mode = v; draw(); } }), h('span', null, t))));
+      const tabs = h('div.seg', { role: 'radiogroup', 'aria-label': 'How to split' }, MODES.map(([v, ic, label]) =>
+        h('label', null, h('input', { type: 'radio', name: 'mode', checked: v === st.mode, 'aria-label': label, onchange: () => { st.mode = v; draw(); } }), h('span', null, icon(ic), label))));
       draw();
       return h('div', null, tabs, list, foot);
-    }, { actions: (close) => h('button.save', { type: 'button', onclick: close }, '完成') });
+    }, { actions: (close) => h('button.save', { type: 'button', onclick: close }, 'Done') });
   }
 
   function paint() {
@@ -170,20 +170,20 @@ export function expenseForm(gid, txId) {
     rateRow.hidden = st.cur === base;
     rateUnit.textContent = `1 ${st.cur} =`;
     conv.textContent = a && r ? formatMoney(toBase(a, st.cur, base, r), base) : base;
-    payBtn.textContent = payer === '*' ? `${payers.length} 人` : nameOf(payer);
+    payBtn.textContent = payer === '*' ? `${payers.length} people` : nameOf(payer);
     const sp = readSplit();
     const n = Object.keys(sp.s).length;
     const everyone = n === people.filter((p) => !p.del).length;
-    splitBtn.textContent = st.mode === 'eq' ? (everyone ? '平分' : `${n} 人平分`) : st.mode === 'ex' ? '按金额分' : '按比例分';
-    per.textContent = a && st.mode === 'eq' && n ? `每人 ${formatMoney(Math.round(a / n), st.cur)}` : '';
+    splitBtn.textContent = st.mode === 'eq' ? (everyone ? 'equally' : `equally (${n})`) : st.mode === 'ex' ? 'by amounts' : 'by percent';
+    per.textContent = a && st.mode === 'eq' && n ? `${formatMoney(Math.round(a / n), st.cur)} each` : '';
   }
 
   function submit(e) {
     e.preventDefault();
     const { a, r } = read();
-    if (!title.value.trim()) { toast('写一下是什么花费'); return title.focus(); }
-    if (!a) { toast(a === null && amt.value ? '金额不对' : '填一下金额'); return amt.focus(); }
-    if (!r || toBase(a, st.cur, base, r) <= 0) { toast('填一下汇率'); return rate.focus(); }
+    if (!title.value.trim()) { toast('Enter a description'); return title.focus(); }
+    if (!a) { toast(a === null && amt.value ? 'Check the amount' : 'Enter an amount'); return amt.focus(); }
+    if (!r || toBase(a, st.cur, base, r) <= 0) { toast('Enter an exchange rate'); return rate.focus(); }
     const sp = readSplit();
     if (sp.bad) { pickSplit(); return toast(sp.bad); }
     const pay = payer === '*' ? apportion(a, old.pay, id) : { [payer]: a };
@@ -194,15 +194,15 @@ export function expenseForm(gid, txId) {
     return closeForm();
   }
 
-  const closeForm = sheet(old ? '修改' : '记一笔', () => h('form.expense', { id: 'exp', noValidate: true, onsubmit: submit },
+  const closeForm = sheet(old ? 'Edit expense' : 'Add expense', () => h('form.expense', { id: 'exp', noValidate: true, onsubmit: submit },
     h('div.line', null, catBtn, title),
     h('div.line', null, curBox, amt),
     rateRow,
-    h('p.sentence', null, payBtn, '付的，', splitBtn),
+    h('p.sentence', null, 'Paid by', payBtn, 'and split', splitBtn),
     per,
     dateChip(st.d, (d) => { st.d = d; getRate(); })), {
     full: true,
-    actions: (close) => [old ? iconBtn('trash', '删除', () => { close(); removeTx(gid, id); }) : null, saveBtn('exp')],
+    actions: (close) => [old ? iconBtn('trash', 'Delete', () => { close(); removeTx(gid, id); }) : null, saveBtn('exp')],
   });
   paint();
 }
@@ -210,7 +210,7 @@ export function expenseForm(gid, txId) {
 export function removeTx(gid, id) {
   const t = getGroup(gid).tx[id];
   commit(gid, (x) => x.tx({ ...t, del: 1 }));
-  toast('已删除', { label: '撤销', run: () => restoreTx(gid, id) });
+  toast('Deleted', { label: 'Undo', run: () => restoreTx(gid, id) });
 }
 export function restoreTx(gid, id) {
   const { del, ...t } = getGroup(gid).tx[id];
@@ -229,25 +229,25 @@ export function paymentForm(gid, { txId, from, to, a } = {}) {
   const who = h('div.pay-who');
   const paint = () => {
     const side = (pid, title, set) => h('button', { type: 'button', onclick: () => pickMember(title, people, me, pid, set) },
-      avatar(g.members[pid], 'xl'), h('span', null, pid === me ? '你' : g.members[pid].name));
+      avatar(g.members[pid], 'xl'), h('span', null, pid === me ? 'You' : g.members[pid].name));
     who.replaceChildren(
-      side(f, '谁付', (v) => { if (v === t) t = f; f = v; paint(); }),
-      h('span.arrow', { 'aria-label': '付给' }, icon('arrow-right')),
-      side(t, '付给谁', (v) => { if (v === f) f = t; t = v; paint(); }));
+      side(f, 'Who paid?', (v) => { if (v === t) t = f; f = v; paint(); }),
+      h('span.arrow', { 'aria-label': 'paid' }, icon('arrow-right')),
+      side(t, 'Who got paid?', (v) => { if (v === f) f = t; t = v; paint(); }));
   };
   paint();
   const init = old?.a || a;
-  const amt = h('input.big', { value: init ? formatInput(init, code) : '', placeholder: '0', inputMode: 'decimal', autocomplete: 'off', 'aria-label': '金额' });
-  const done = sheet('还款', () => h('form.expense', {
+  const amt = h('input.big', { value: init ? formatInput(init, code) : '', placeholder: '0', inputMode: 'decimal', autocomplete: 'off', 'aria-label': 'Amount' });
+  const done = sheet('Payment', () => h('form.expense', {
     id: 'pay', noValidate: true, onsubmit: (e) => {
       e.preventDefault();
       const v = parseAmount(amt.value, code);
-      if (!v) { toast('填一下金额'); amt.focus(); return; }
+      if (!v) { toast('Enter an amount'); amt.focus(); return; }
       commit(gid, (x) => x.tx({ id: old?.id || newId('t'), k: 'p', a: v, cur: code, r: old?.r || 1, d, from: f, to: t, n: old?.n, c: old?.c || Date.now(), cb: old ? old.cb : me }));
       done();
     },
   }, who, h('div.line.center', null, h('span.tile.cur', null, cur(code).sym.trim()), amt), dateChip(d, (v) => { d = v; })), {
     full: true,
-    actions: (close) => [old ? iconBtn('trash', '删除', () => { close(); removeTx(gid, old.id); }) : null, saveBtn('pay')],
+    actions: (close) => [old ? iconBtn('trash', 'Delete', () => { close(); removeTx(gid, old.id); }) : null, saveBtn('pay')],
   });
 }

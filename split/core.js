@@ -2,31 +2,31 @@
 // 所有金额都是「最小货币单位」的整数（美元是美分，日元是円），不用浮点数累加。
 
 export const CURRENCIES = [
-  ['USD', '美元', '$', 2], ['CNY', '人民币', '¥', 2], ['EUR', '欧元', '€', 2],
-  ['GBP', '英镑', '£', 2], ['JPY', '日元', 'JP¥', 0], ['HKD', '港币', 'HK$', 2],
-  ['TWD', '新台币', 'NT$', 2], ['KRW', '韩元', 'KRW ', 0], ['SGD', '新加坡元', 'S$', 2],
-  ['CAD', '加元', 'CA$', 2], ['AUD', '澳元', 'A$', 2], ['NZD', '新西兰元', 'NZ$', 2],
-  ['CHF', '瑞士法郎', 'CHF ', 2], ['THB', '泰铢', 'THB ', 2], ['MYR', '林吉特', 'RM ', 2],
-  ['VND', '越南盾', 'VND ', 0], ['IDR', '印尼盾', 'IDR ', 0], ['INR', '印度卢比', 'INR ', 2],
-  ['MXN', '墨西哥比索', 'MX$', 2], ['SEK', '瑞典克朗', 'SEK ', 2], ['DKK', '丹麦克朗', 'DKK ', 2],
-  ['NOK', '挪威克朗', 'NOK ', 2], ['ISK', '冰岛克朗', 'ISK ', 0], ['TRY', '土耳其里拉', 'TRY ', 2],
+  ['USD', 'US dollar', '$', 2], ['CNY', 'Chinese yuan', '¥', 2], ['EUR', 'Euro', '€', 2],
+  ['GBP', 'British pound', '£', 2], ['JPY', 'Japanese yen', 'JP¥', 0], ['HKD', 'Hong Kong dollar', 'HK$', 2],
+  ['TWD', 'Taiwan dollar', 'NT$', 2], ['KRW', 'Korean won', 'KRW ', 0], ['SGD', 'Singapore dollar', 'S$', 2],
+  ['CAD', 'Canadian dollar', 'CA$', 2], ['AUD', 'Australian dollar', 'A$', 2], ['NZD', 'New Zealand dollar', 'NZ$', 2],
+  ['CHF', 'Swiss franc', 'CHF ', 2], ['THB', 'Thai baht', 'THB ', 2], ['MYR', 'Malaysian ringgit', 'RM ', 2],
+  ['VND', 'Vietnamese dong', 'VND ', 0], ['IDR', 'Indonesian rupiah', 'IDR ', 0], ['INR', 'Indian rupee', 'INR ', 2],
+  ['MXN', 'Mexican peso', 'MX$', 2], ['SEK', 'Swedish krona', 'SEK ', 2], ['DKK', 'Danish krone', 'DKK ', 2],
+  ['NOK', 'Norwegian krone', 'NOK ', 2], ['ISK', 'Icelandic króna', 'ISK ', 0], ['TRY', 'Turkish lira', 'TRY ', 2],
 ].map(([code, name, sym, dec]) => ({ code, name, sym, dec }));
 
 const CUR = new Map(CURRENCIES.map((c) => [c.code, c]));
 export const cur = (code) => CUR.get(code) || CUR.get('USD');
 
 export const CATEGORIES = [
-  ['food', 'fork-knife', '吃饭'], ['grocery', 'shopping-cart', '买菜'], ['rent', 'house', '房租'],
-  ['utility', 'lightning', '水电网'], ['transit', 'car', '交通'], ['flight', 'airplane-tilt', '机票'],
-  ['hotel', 'bed', '住宿'], ['fun', 'film-slate', '娱乐'], ['shop', 'shopping-bag', '购物'],
-  ['home', 'armchair', '家居'], ['health', 'first-aid-kit', '医疗'], ['gift', 'gift', '礼物'],
-  ['other', 'receipt', '其他'],
+  ['food', 'fork-knife', 'Food'], ['grocery', 'shopping-cart', 'Groceries'], ['rent', 'house', 'Rent'],
+  ['utility', 'lightning', 'Utilities'], ['transit', 'car', 'Transport'], ['flight', 'airplane-tilt', 'Flight'],
+  ['hotel', 'bed', 'Hotel'], ['fun', 'film-slate', 'Fun'], ['shop', 'shopping-bag', 'Shopping'],
+  ['home', 'armchair', 'Home'], ['health', 'first-aid-kit', 'Health'], ['gift', 'gift', 'Gift'],
+  ['other', 'receipt', 'Other'],
 ].map(([id, icon, name]) => ({ id, icon, name }));
 const CAT = new Map(CATEGORIES.map((c) => [c.id, c]));
 export const cat = (id) => CAT.get(id) || CAT.get('other');
 
 export const TYPES = [
-  ['trip', 'airplane-tilt', '旅行'], ['home', 'house', '合租'], ['couple', 'heart', '情侣'], ['other', 'users-three', '其他'],
+  ['trip', 'airplane-tilt', 'Trip'], ['home', 'house', 'Home'], ['couple', 'heart', 'Couple'], ['other', 'users-three', 'Other'],
 ].map(([id, icon, name]) => ({ id, icon, name }));
 export const groupType = (g) => TYPES.find((t) => t.id === g.meta.type) || TYPES[3];
 
@@ -34,14 +34,14 @@ const GUESS = [
   ['flight', /机票|航班|flight|airline|airfare/i],
   ['hotel', /酒店|民宿|住宿|旅馆|hotel|airbnb|hostel/i],
   ['rent', /房租|租金|押金|\brent\b/i],
-  ['utility', /水电|电费|水费|网费|燃气|煤气|暖气|话费|wi-?fi|internet|electric|utilit/i],
+  ['utility', /水电|电费|水费|网费|燃气|煤气|暖气|话费|wi-?fi|internet|electric|utilit|\bpower\b|water bill/i],
   ['transit', /打车|出租|地铁|公交|油费|加油|停车|火车|高铁|租车|过路|uber|lyft|taxi|metro|train|\bgas\b|parking|\bbus\b/i],
-  ['grocery', /买菜|超市|水果|蔬菜|大华|h ?mart|costco|trader|whole ?foods|walmart|grocer|市场/i],
+  ['grocery', /买菜|超市|水果|蔬菜|大华|h ?mart|costco|trader joe|whole ?foods|walmart|grocer|市场/i],
   ['health', /药|医院|看病|诊所|doctor|pharmacy|cvs/i],
   ['gift', /礼物|生日|红包|gift/i],
   ['home', /家具|日用|清洁|纸巾|宜家|洗衣|ikea|furniture|laundry/i],
-  ['fun', /电影|门票|演唱会|ktv|滑雪|游戏|展|乐园|博物馆|ticket|movie|museum|concert|ski/i],
-  ['food', /饭|餐|火锅|烧烤|奶茶|咖啡|外卖|面|寿司|拉面|披萨|酒|吃|cafe|coffee|lunch|dinner|brunch|breakfast|pizza|\bbar\b|restaurant/i],
+  ['fun', /电影|门票|演唱会|ktv|滑雪|游戏|展|乐园|博物馆|ticket|movie|museum|concert|\bski|\bshow\b|\bgame/i],
+  ['food', /饭|餐|火锅|烧烤|奶茶|咖啡|外卖|面|寿司|拉面|披萨|酒|吃|cafe|coffee|lunch|dinner|brunch|breakfast|pizza|\bbar\b|restaurant|food|sushi|ramen|noodle|burger|bbq|hot ?pot|beer|wine|drinks|snack|\btea\b|boba/i],
   ['shop', /买|衣|鞋|购物|amazon|target|shop/i],
 ];
 export const guessCategory = (title) => (GUESS.find(([, re]) => re.test(title)) || ['other'])[0];
@@ -124,7 +124,7 @@ const sumOf = (o) => Object.values(o || {}).reduce((a, b) => a + b, 0);
 export function splitExpense(tx) {
   const { a, m, s = {}, id = '' } = tx;
   const ids = Object.keys(s);
-  if (!ids.length) return { owed: {}, error: '至少选一个人分摊' };
+  if (!ids.length) return { owed: {}, error: 'empty' };
   if (m === 'ex') {
     const left = a - sumOf(s);
     return { owed: { ...s }, left, error: left ? 'sum' : null };
@@ -134,15 +134,15 @@ export function splitExpense(tx) {
     return { owed: left ? {} : apportion(a, s, id), left, error: left ? 'sum' : null };
   }
   if (m === 'sh') {
-    if (sumOf(s) <= 0) return { owed: {}, error: '至少填一个份数' };
+    if (sumOf(s) <= 0) return { owed: {}, error: 'empty' };
     return { owed: apportion(a, s, id), error: null };
   }
   if (m === 'adj') {
     const rest = a - sumOf(s);
-    if (rest < 0) return { owed: {}, error: '额外金额加起来超过了总额' };
+    if (rest < 0) return { owed: {}, error: 'over' };
     const base = apportion(rest, Object.fromEntries(ids.map((k) => [k, 1])), id);
     const owed = Object.fromEntries(ids.map((k) => [k, (base[k] || 0) + s[k]]));
-    if (Object.values(owed).some((v) => v < 0)) return { owed, error: '有人分到了负数，减少一点减免金额' };
+    if (Object.values(owed).some((v) => v < 0)) return { owed, error: 'negative' };
     return { owed, error: null };
   }
   return { owed: apportion(a, Object.fromEntries(ids.map((k) => [k, 1])), id), error: null };
@@ -264,7 +264,7 @@ const amounts = (o, neg = false) => {
 
 export function cleanMember(m) {
   if (!m || !isId('m', m.id)) return null;
-  const o = { id: m.id, name: str(m.name, 40) || '未命名', c: time(m.c), u: time(m.u) };
+  const o = { id: m.id, name: str(m.name, 40) || 'Unnamed', c: time(m.c), u: time(m.u) };
   if (m.del) o.del = 1;
   return o;
 }
@@ -286,7 +286,7 @@ export function cleanTx(t) {
     o.from = t.from; o.to = t.to;
     return o;
   }
-  o.t = str(t.t, 80) || '未命名';
+  o.t = str(t.t, 80) || 'Unnamed';
   o.cat = CAT.has(t.cat) ? t.cat : 'other';
   o.m = ['eq', 'ex', 'pct', 'sh', 'adj'].includes(t.m) ? t.m : 'eq';
   o.pay = amounts(t.pay);
@@ -302,7 +302,7 @@ export function cleanGroup(g) {
   const out = {
     id: g.id,
     meta: {
-      name: str(meta.name, 60) || '未命名群组', cur: CUR.has(meta.cur) ? meta.cur : 'USD',
+      name: str(meta.name, 60) || 'Untitled group', cur: CUR.has(meta.cur) ? meta.cur : 'USD',
       type: TYPES.some((t) => t.id === meta.type) ? meta.type : 'other', c: time(meta.c), u: time(meta.u),
     },
     members: {}, tx: {},

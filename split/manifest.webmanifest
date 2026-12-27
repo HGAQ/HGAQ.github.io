@@ -1,8 +1,8 @@
 {
-  "name": "AA 账本",
-  "short_name": "AA 账本",
-  "description": "一起记账，算清谁欠谁",
-  "lang": "zh-CN",
+  "name": "Split",
+  "short_name": "Split",
+  "description": "Split bills with friends",
+  "lang": "en",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

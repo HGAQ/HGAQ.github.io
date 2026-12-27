@@ -1,4 +1,4 @@
-# AA 账本
+# Split
 
 <https://hgaq.github.io/split/>，纯静态，没有构建步骤，改完推送即可。
 
@@ -6,7 +6,7 @@
 - `store.js` 本机存储和云端同步
 - `app.js` 页面，`form.js` 记一笔和还款
 - `icons.js` 图标，来自 Phosphor Icons（MIT）
-- 改了任何 js 或 css，把所有 `?v=4` 换成新的数字（`index.html`、各 import、`sw.js`），免得浏览器新旧文件混用
+- 改了任何 js 或 css，把所有 `?v=5` 换成新的数字（`index.html`、各 import、`sw.js`），免得浏览器新旧文件混用
 
 账目同时存在浏览器和 Firebase。没网也能记，联网后补传；同一条记录以最后修改的为准。汇率来自 [exchange-api](https://github.com/fawazahmed0/exchange-api)。
 

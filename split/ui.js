@@ -1,7 +1,7 @@
 // 小工具：建节点、图标、头像、提示条、面板。
 // 所有来自用户的文字都走 textContent，不拼 HTML。
-import { formatMoney } from './core.js?v=4';
-import { ICONS } from './icons.js?v=4';
+import { formatMoney } from './core.js?v=5';
+import { ICONS } from './icons.js?v=5';
 
 const SVG = 'http://www.w3.org/2000/svg';
 
@@ -48,12 +48,6 @@ export function avatar(m, cls = '') {
   return h('span.avatar', { class: `a${colors.get(m.id) || 0} ${cls}`, 'aria-hidden': 'true' }, [...(m.name || '?')][0].toUpperCase());
 }
 
-/** 拼句子：中文之间不留空，挨着英文或数字才加空格。 */
-export const say = (...parts) => parts.reduce((s, p) => {
-  const t = String(p);
-  return s + (/[A-Za-z0-9$)]$/.test(s) !== /^[A-Za-z0-9$(]/.test(t) && s && t || (/[A-Za-z0-9]$/.test(s) && /^[A-Za-z0-9$]/.test(t)) ? ' ' : '') + t;
-}, '');
-
 export const money = (minor, code, cls = '') => h('span.num', { class: cls }, formatMoney(minor, code));
 
 const toasts = document.getElementById('toasts');
@@ -79,7 +73,7 @@ export function sheet(title, build, { full = false, actions } = {}) {
   // 点面板外面的暗处关掉；填表的整屏面板除外，免得误触丢内容
   if (!full) dlg.addEventListener('click', (e) => { if (e.target === dlg) close(); });
   const body = build(close, dlg);
-  dlg.append(h('header', null, iconBtn('x', '关闭', close), h('h2', null, title), h('span.right', null, actions?.(close))), body);
+  dlg.append(h('header', null, iconBtn('x', 'Close', close), h('h2', null, title), h('span.right', null, actions?.(close))), body);
   document.body.append(dlg);
   dlg.showModal();
   return close;
@@ -105,5 +99,6 @@ export async function copyText(text) {
 
 export function dayText(iso) {
   const [y, m, d] = iso.split('-').map(Number);
-  return { m: `${m}月`, d: String(d), md: `${m}月${d}日`, ym: y === new Date().getFullYear() ? `${m}月` : `${y}年${m}月` };
+  const name = (month) => new Date(y, m - 1, d).toLocaleDateString('en-US', { month });
+  return { m: name('short'), d: String(d), md: `${name('short')} ${d}`, ym: y === new Date().getFullYear() ? name('long') : `${name('long')} ${y}` };
 }
