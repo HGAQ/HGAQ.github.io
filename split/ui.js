@@ -1,7 +1,7 @@
 // 小工具：建节点、图标、头像、提示条、面板。
 // 所有来自用户的文字都走 textContent，不拼 HTML。
-import { formatMoney } from './core.js?v=6';
-import { ICONS } from './icons.js?v=6';
+import { formatMoney } from './core.js?v=7';
+import { ICONS } from './icons.js?v=7';
 
 const SVG = 'http://www.w3.org/2000/svg';
 
@@ -73,11 +73,15 @@ export function toast(text, action) {
 }
 
 /** 打开一个面板。build(close) 返回内容；actions(close) 返回标题栏右边的按钮。 */
-export function sheet(title, build, { full = false, actions } = {}) {
+export function sheet(title, build, { full = false, actions, onclose } = {}) {
   const dlg = h('dialog.sheet', { class: full ? 'full' : '', 'aria-label': title });
+  let closed = false;
   const gone = () => {
+    if (closed) return;
+    closed = true;
     if (dlg.contains(toasts)) { toasts.replaceChildren(); document.body.append(toasts); }
     dlg.remove();
+    onclose?.();
   };
   const close = () => { dlg.close(); gone(); };
   dlg.addEventListener('close', gone); // 按 Esc 或手机返回键关掉时

@@ -1,8 +1,8 @@
 // 本机存储与云端同步。界面只和这里打交道，不直接碰 localStorage 或网络。
-import { SYNC_URL } from './config.js?v=6';
+import { SYNC_URL } from './config.js?v=7';
 import {
   cleanGroup, cleanTx, cleanMember, mergeGroup, diffPaths, same, isId,
-} from './core.js?v=6';
+} from './core.js?v=7';
 
 const KEY = 'aa:g:';
 const groups = new Map();
@@ -93,7 +93,13 @@ export function absorb(incoming) {
   return { isNew: !old, changed: n };
 }
 
+/** 刚在这个浏览器里退出的群组；页面还停在它的地址上时，不要又自动加回来。 */
+const left = new Set();
+export const hasLeft = (id) => left.has(id);
+export const forgetLeft = () => left.clear();
+
 export function removeLocal(id) {
+  left.add(id);
   groups.delete(id);
   write(KEY + id, null);
   for (const k of ['me', 'cloud', 'seen']) delete prefs[k][id];
@@ -108,7 +114,7 @@ addEventListener('storage', (e) => {
   if (e.key === 'aa:prefs') { const p = read(e.key); if (p) prefs = { ...prefs, ...p }; emit(); return; }
   if (!e.key?.startsWith(KEY)) return;
   const id = e.key.slice(KEY.length);
-  if (e.newValue === null) groups.delete(id);
+  if (e.newValue === null) { groups.delete(id); left.add(id); }
   else { const g = cleanGroup(read(e.key)); if (g) groups.set(id, mergeGroup(groups.get(id), g)); }
   emit();
 });
@@ -175,6 +181,7 @@ export async function enableCloud(id) {
 export async function joinCloud(id) {
   if (!cloudReady || !isId('g', id)) return 'bad';
   const had = prefs.cloud[id];
+  left.delete(id);
   prefs.cloud[id] = 1;
   await reconcile(id);
   if (groups.has(id)) { prefs.seen[id] = Date.now(); savePrefs(); return 'ok'; }

@@ -2,9 +2,9 @@
 import {
   CURRENCIES, CATEGORIES, cur, cat, guessCategory, parseAmount, formatMoney, formatInput,
   splitExpense, apportion, toBase, members, isoDate, newId,
-} from './core.js?v=6';
-import { h, icon, iconBtn, tile, avatar, sheet, select, toast, dayText } from './ui.js?v=6';
-import { getGroup, getMe, commit } from './store.js?v=6';
+} from './core.js?v=7';
+import { h, icon, iconBtn, tile, avatar, sheet, select, toast, dayText } from './ui.js?v=7';
+import { getGroup, getMe, commit } from './store.js?v=7';
 
 const today = () => isoDate(new Date());
 const fmtRate = (r) => String(Number(r.toPrecision(6)));
@@ -50,7 +50,40 @@ function dateChip(value, onchange) {
   return h('span.date-chip', null, h('button.chip', { type: 'button', onclick: () => { try { inp.showPicker(); } catch { inp.focus(); } } }, icon('calendar-blank'), text), inp);
 }
 
-const saveBtn = (id) => h('button.save', { type: 'submit', form: id }, 'Save');
+const saveBtn = (id, old) => h('button.save', { type: 'submit', form: id }, old ? 'Done' : 'Save');
+
+/**
+ * 改旧账时自动保存：停手不到一秒存一次，关掉面板或切走时再存一次。
+ * check() 返回 { tx } 或 { bad: 原因 }；填到一半不成立的时候先不存，保留上一次能成立的样子。
+ */
+function autosave(gid, id, check) {
+  const mark = h('p.saved', { role: 'status' });
+  let last = JSON.stringify(check().tx);
+  let timer;
+  const flush = () => {
+    clearTimeout(timer);
+    const r = check();
+    const now = JSON.stringify(r.tx);
+    const cur = getGroup(gid)?.tx[id];
+    if (!r.bad && now !== last && cur && !cur.del) {
+      commit(gid, (x) => x.tx(r.tx));
+      last = now;
+      mark.replaceChildren(icon('check'), 'Saved');
+    }
+    return r;
+  };
+  const hide = () => { if (document.hidden) flush(); };
+  document.addEventListener('visibilitychange', hide);
+  return {
+    mark,
+    touch() { mark.replaceChildren(); clearTimeout(timer); timer = setTimeout(flush, 800); },
+    end() {
+      document.removeEventListener('visibilitychange', hide);
+      const { bad } = flush();
+      if (bad) toast(`Not saved. ${bad}`);
+    },
+  };
+}
 
 export function expenseForm(gid, txId) {
   const g = getGroup(gid);
@@ -58,6 +91,8 @@ export function expenseForm(gid, txId) {
   const me = getMe(gid);
   const base = g.meta.cur;
   const id = old?.id || newId('t');
+  const born = Date.now();
+  let auto = null;
   const people = peopleFor(g, old ? [...Object.keys(old.pay), ...Object.keys(old.s)] : []);
   const nameOf = (pid) => (pid === me ? 'you' : g.members[pid].name);
 
@@ -78,7 +113,7 @@ export function expenseForm(gid, txId) {
   const amt = h('input.big', { id: 'amount', value: old ? formatInput(old.a, old.cur) : '', placeholder: '0', inputMode: 'decimal', autocomplete: 'off', 'aria-label': 'Amount', oninput: paint });
   const title = h('input', {
     value: old?.t || '', placeholder: 'Description', maxLength: 80, autocomplete: 'off', 'aria-label': 'Description', autofocus: !old,
-    oninput: () => { if (!st.catSet) { st.cat = guessCategory(title.value); paint(); } },
+    oninput: () => { if (!st.catSet) st.cat = guessCategory(title.value); paint(); },
   });
   const catBtn = h('button.tile-btn', { type: 'button', 'aria-label': 'Category', onclick: pickCat });
   const curText = h('span');
@@ -176,35 +211,48 @@ export function expenseForm(gid, txId) {
     const everyone = n === people.filter((p) => !p.del).length;
     splitBtn.textContent = st.mode === 'eq' ? (everyone ? 'equally' : `equally (${n})`) : st.mode === 'ex' ? 'by amounts' : 'by percent';
     per.textContent = a && st.mode === 'eq' && n ? `${formatMoney(Math.round(a / n), st.cur)} each` : '';
+    auto?.touch();
+  }
+
+  /** 能存就返回 { tx }，不能就说明哪里不对、光标该去哪。 */
+  function check() {
+    const { a, r } = read();
+    if (!title.value.trim()) return { bad: 'Enter a description', at: title };
+    if (!a) return { bad: a === null && amt.value ? 'Check the amount' : 'Enter an amount', at: amt };
+    if (!r || toBase(a, st.cur, base, r) <= 0) return { bad: 'Enter an exchange rate', at: rate };
+    const sp = readSplit();
+    if (sp.bad) return { bad: sp.bad };
+    return {
+      tx: {
+        id, k: 'e', t: title.value.trim(), a, cur: st.cur, r, d: st.d, cat: st.cat, m: st.mode, s: sp.s,
+        pay: payer === '*' ? apportion(a, old.pay, id) : { [payer]: a },
+        n: old?.n, c: old?.c || born, cb: old ? old.cb : me,
+      },
+    };
   }
 
   function submit(e) {
     e.preventDefault();
-    const { a, r } = read();
-    if (!title.value.trim()) { toast('Enter a description'); return title.focus(); }
-    if (!a) { toast(a === null && amt.value ? 'Check the amount' : 'Enter an amount'); return amt.focus(); }
-    if (!r || toBase(a, st.cur, base, r) <= 0) { toast('Enter an exchange rate'); return rate.focus(); }
-    const sp = readSplit();
-    if (sp.bad) { pickSplit(); return toast(sp.bad); }
-    const pay = payer === '*' ? apportion(a, old.pay, id) : { [payer]: a };
-    commit(gid, (x) => x.tx({
-      id, k: 'e', t: title.value.trim(), a, cur: st.cur, r, d: st.d, cat: st.cat, m: st.mode, s: sp.s, pay,
-      n: old?.n, c: old?.c || Date.now(), cb: old ? old.cb : me,
-    }));
-    return closeForm();
+    const { bad, at, tx } = check();
+    if (bad) { if (at) at.focus(); else pickSplit(); toast(bad); return; }
+    if (!old) commit(gid, (x) => x.tx(tx));
+    closeForm();
   }
 
+  const saved = h('p.saved');
   const closeForm = sheet(old ? 'Edit expense' : 'Add expense', () => h('form.expense', { id: 'exp', noValidate: true, onsubmit: submit },
     h('div.line', null, catBtn, title),
     h('div.line', null, curBox, amt),
     rateRow,
     h('p.sentence', null, 'Paid by', payBtn, 'and split', splitBtn),
     per,
-    dateChip(st.d, (d) => { st.d = d; getRate(); })), {
+    dateChip(st.d, (d) => { st.d = d; getRate(); auto?.touch(); }), saved), {
     full: true,
-    actions: (close) => [old ? iconBtn('trash', 'Delete', () => { close(); removeTx(gid, id); }) : null, saveBtn('exp')],
+    actions: (close) => [old ? iconBtn('trash', 'Delete', () => { close(); removeTx(gid, id); }) : null, saveBtn('exp', old)],
+    onclose: () => auto?.end(),
   });
   paint();
+  if (old) { auto = autosave(gid, id, check); saved.replaceWith(auto.mark); }
 }
 
 export function removeTx(gid, id) {
@@ -223,6 +271,9 @@ export function paymentForm(gid, { txId, from, to, a } = {}) {
   const me = getMe(gid);
   const people = peopleFor(g, old ? [old.from, old.to] : []);
   const code = old?.cur || g.meta.cur;
+  const id = old?.id || newId('t');
+  const born = Date.now();
+  let auto = null;
   let f = old?.from || from || me || people[0].id;
   let t = old?.to || to || people.find((p) => p.id !== f).id;
   let d = old?.d || today();
@@ -234,20 +285,29 @@ export function paymentForm(gid, { txId, from, to, a } = {}) {
       side(f, 'Who paid?', (v) => { if (v === t) t = f; f = v; paint(); }),
       h('span.arrow', { 'aria-label': 'paid' }, icon('arrow-right')),
       side(t, 'Who got paid?', (v) => { if (v === f) f = t; t = v; paint(); }));
+    auto?.touch();
   };
   paint();
   const init = old?.a || a;
-  const amt = h('input.big', { value: init ? formatInput(init, code) : '', placeholder: '0', inputMode: 'decimal', autocomplete: 'off', 'aria-label': 'Amount' });
+  const amt = h('input.big', { value: init ? formatInput(init, code) : '', placeholder: '0', inputMode: 'decimal', autocomplete: 'off', 'aria-label': 'Amount', oninput: () => auto?.touch() });
+  const check = () => {
+    const v = parseAmount(amt.value, code);
+    if (!v) return { bad: 'Enter an amount' };
+    return { tx: { id, k: 'p', a: v, cur: code, r: old?.r || 1, d, from: f, to: t, n: old?.n, c: old?.c || born, cb: old ? old.cb : me } };
+  };
+  const saved = h('p.saved');
   const done = sheet('Payment', () => h('form.expense', {
     id: 'pay', noValidate: true, onsubmit: (e) => {
       e.preventDefault();
-      const v = parseAmount(amt.value, code);
-      if (!v) { toast('Enter an amount'); amt.focus(); return; }
-      commit(gid, (x) => x.tx({ id: old?.id || newId('t'), k: 'p', a: v, cur: code, r: old?.r || 1, d, from: f, to: t, n: old?.n, c: old?.c || Date.now(), cb: old ? old.cb : me }));
+      const { bad, tx } = check();
+      if (bad) { amt.focus(); toast(bad); return; }
+      if (!old) commit(gid, (x) => x.tx(tx));
       done();
     },
-  }, who, h('div.line.center', null, h('span.tile.cur', null, cur(code).sym.trim()), amt), dateChip(d, (v) => { d = v; })), {
+  }, who, h('div.line.center', null, h('span.tile.cur', null, cur(code).sym.trim()), amt), dateChip(d, (v) => { d = v; auto?.touch(); }), saved), {
     full: true,
-    actions: (close) => [old ? iconBtn('trash', 'Delete', () => { close(); removeTx(gid, old.id); }) : null, saveBtn('pay')],
+    actions: (close) => [old ? iconBtn('trash', 'Delete', () => { close(); removeTx(gid, old.id); }) : null, saveBtn('pay', old)],
+    onclose: () => auto?.end(),
   });
+  if (old) { auto = autosave(gid, id, check); saved.replaceWith(auto.mark); }
 }

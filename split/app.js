@@ -1,10 +1,10 @@
 import {
   CURRENCIES, TYPES, groupType, cat, formatMoney, members, balances, directDebts, myTotals, txNet, liveTx, ledger, newId, unpackGroup,
-} from './core.js?v=6';
-import { h, icon, iconBtn, tile, avatar, money, toast, sheet, select, copyText, dayText, assignColors } from './ui.js?v=6';
-import * as store from './store.js?v=6';
-import { expenseForm, paymentForm, restoreTx } from './form.js?v=6';
-import { owePage } from './owe.js?v=6';
+} from './core.js?v=7';
+import { h, icon, iconBtn, tile, avatar, money, toast, sheet, select, copyText, dayText, assignColors } from './ui.js?v=7';
+import * as store from './store.js?v=7';
+import { expenseForm, paymentForm, restoreTx } from './form.js?v=7';
+import { owePage } from './owe.js?v=7';
 
 const root = document.getElementById('app');
 const go = (hash, replace) => {
@@ -16,10 +16,18 @@ const You = (g, id) => (isMe(g, id) ? 'You' : nameOf(g, id)); // 句首
 const you = (g, id) => (isMe(g, id) ? 'you' : nameOf(g, id)); // 句中
 const typeTile = (g, cls) => tile(groupType(g).icon, `g-${groupType(g).id}`, cls);
 
+/** 地址拆成 [页面, 群组编号, 子页]。聊天软件有时会在链接后面粘上标点或参数，编号只取认得的部分。 */
+function route() {
+  const [page, id = '', tab = ''] = location.hash.replace(/^#\/?/, '').split('/');
+  return page === 'import' ? [page, id] : [page, id.match(/^g[0-9a-z]+/)?.[0] || '', tab.match(/^[a-z]*/)[0]];
+}
+
 function render() {
-  const [page, id, tab] = location.hash.replace(/^#\/?/, '').split('/');
+  const [page, id, tab] = route();
   if (page === 'import') return importLink(id);
   if (page === 'join') return joinLink(id);
+  // 直接把地址栏里的链接发给别人时，对方还没有这个群组，也当作加入
+  if (page === 'g' && !store.getGroup(id) && store.cloudReady && !store.hasLeft(id)) return joinLink(id, tab);
   const g = page === 'g' ? store.getGroup(id) : null;
   if (page === 'g' && !g) return go('#/', true);
   if (g) { assignColors(g); store.watch(g.id); } else store.unwatch();
@@ -267,13 +275,13 @@ function activity(id) {
 let busy = '';
 const loading = () => root.replaceChildren(h('main.blank', null, h('span.spin', { role: 'status', 'aria-label': 'Opening' })));
 
-async function joinLink(id) {
+async function joinLink(id, tab) {
   if (busy === id) return;
   busy = id;
   loading();
   const r = await store.joinCloud(id);
   busy = '';
-  if (r === 'ok') { go(`#/g/${id}`, true); return; }
+  if (r === 'ok') { go(`#/g/${id}${tab && store.getMe(id) ? `/${tab}` : ''}`, true); return; }
   go('#/', true);
   toast(r === 'offline' ? "You're offline. Open the link again later." : 'Group not found');
 }
@@ -294,7 +302,8 @@ async function importLink(data) {
 store.load();
 store.onChange(render);
 addEventListener('hashchange', () => {
-  const [page, id] = location.hash.replace(/^#\/?/, '').split('/');
+  store.forgetLeft(); // 重新点开链接就是想再加入
+  const [page, id] = route();
   if (page === 'g' && store.getGroup(id)) store.markSeen(id);
   render();
   scrollTo(0, 0);

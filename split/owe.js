@@ -1,8 +1,8 @@
 // 谁欠谁：关系图、列表、点开看明细
-import { cat, formatMoney, members, balances, directDebts, simplifyDebts, pairDetail, liveTx } from './core.js?v=6';
-import { h, svg, icon, tile, avatar, colorOf, money, sheet, dayText } from './ui.js?v=6';
-import { getMe } from './store.js?v=6';
-import { expenseForm, paymentForm } from './form.js?v=6';
+import { cat, formatMoney, members, balances, directDebts, simplifyDebts, pairDetail, liveTx } from './core.js?v=7';
+import { h, svg, icon, tile, avatar, colorOf, money, sheet, dayText } from './ui.js?v=7';
+import { getMe } from './store.js?v=7';
+import { expenseForm, paymentForm } from './form.js?v=7';
 
 let mode = 'direct'; // direct：按账单，每笔都能查；simple：合并成最少的转账次数
 let focus = null; // 点了头像后只看这个人的
@@ -51,7 +51,7 @@ function offset(g, e) {
 // ---------- 图 ----------
 
 const W = 380;
-const R = 25;
+const R = 21;
 
 /** 围成一圈，自己在最上面；七个人以内挑交叉最少的排法。 */
 function arrange(ids, edges, me) {
@@ -86,49 +86,52 @@ function graph(g, edges, net, open, redraw) {
   const base = g.meta.cur;
   const ids = arrange([...new Set(edges.flatMap((e) => [e.from, e.to]))].sort(), edges, me);
   const two = ids.length === 2;
-  const HGT = two ? 170 : 372;
+  const HGT = two ? 150 : 372;
+  const mid = { x: W / 2, y: HGT / 2 };
   const pos = new Map(ids.map((id, i) => {
     const t = (two ? Math.PI : -Math.PI / 2) + (i / ids.length) * Math.PI * 2;
-    return [id, { x: W / 2 + (two ? 120 : 138) * Math.cos(t), y: HGT / 2 + 118 * Math.sin(t) }];
+    return [id, { x: mid.x + (two ? 120 : 140) * Math.cos(t), y: mid.y - (two ? 14 : 0) + 122 * Math.sin(t) }];
   }));
+  const isUp = (p) => !two && p.y < mid.y - 1;
   const max = Math.max(...edges.map((e) => e.a));
-  const boxes = ids.map((id) => { const p = pos.get(id); return [p.x - 36, p.y - R - (p.y < HGT / 2 - 1 ? 34 : 4), 72, R * 2 + 38]; });
+  const boxes = ids.map((id) => { const p = pos.get(id); return [p.x - 36, p.y - R - (isUp(p) ? 36 : 4), 72, R * 2 + 40]; });
   const hits = (b) => boxes.reduce((n, c) => n + Math.max(0, Math.min(b[0] + b[2], c[0] + c[2]) - Math.max(b[0], c[0])) * Math.max(0, Math.min(b[1] + b[3], c[1] + c[3]) - Math.max(b[1], c[1])), 0);
   const off = (e) => focus && e.from !== focus && e.to !== focus;
   // 线太多时金额会糊成一片，只标跟自己（或选中的人）有关的；其余的点线或看列表
   const tagged = (e) => !off(e) && (edges.length <= 10 || focus || toneOf(g, e) !== 'other');
+  const toward = (p, q, d) => { const n = Math.hypot(q.x - p.x, q.y - p.y) || 1; return { x: p.x + ((q.x - p.x) / n) * d, y: p.y + ((q.y - p.y) / n) * d }; };
   const lines = [];
   const tags = [];
-  // 细的先画，粗的和跟自己有关的压在上面
+  // 跟自己有关的压在上面
   const order = [...edges].sort((p, q) => (toneOf(g, p) !== 'other') - (toneOf(g, q) !== 'other') || p.a - q.a);
   for (const e of order) {
     const a = pos.get(e.from);
     const b = pos.get(e.to);
-    const len = Math.hypot(b.x - a.x, b.y - a.y);
-    const ux = (b.x - a.x) / len;
-    const uy = (b.y - a.y) / len;
-    const wide = 1.5 + 3.5 * Math.sqrt(e.a / max);
-    const head = 7 + wide * 1.5;
-    const s = { x: a.x + ux * (R + 4), y: a.y + uy * (R + 4) };
-    const tip = { x: b.x - ux * (R + 5), y: b.y - uy * (R + 5) };
-    const neck = { x: tip.x - ux * head, y: tip.y - uy * head };
-    const w = head * 0.62;
+    // 线条微微弯向圆心；两头各留一点空，不贴着头像
+    const c = { x: (a.x + b.x) / 2 + (mid.x - (a.x + b.x) / 2) * 0.24, y: two ? a.y : (a.y + b.y) / 2 + (mid.y - (a.y + b.y) / 2) * 0.24 };
+    const s = toward(a, c, R + 6);
+    const tip = toward(b, c, R + 7);
+    const at = (t) => ({ x: (1 - t) ** 2 * s.x + 2 * t * (1 - t) * c.x + t * t * tip.x, y: (1 - t) ** 2 * s.y + 2 * t * (1 - t) * c.y + t * t * tip.y });
+    const wide = 1 + 1.1 * Math.sqrt(e.a / max);
+    const back = toward(tip, c, 7);
+    const nx = (tip.y - back.y) / 7;
+    const ny = (back.x - tip.x) / 7;
+    const curve = `M${s.x.toFixed(1)} ${s.y.toFixed(1)}Q${c.x.toFixed(1)} ${c.y.toFixed(1)} ${tip.x.toFixed(1)} ${tip.y.toFixed(1)}`;
+    const arrow = `M${(back.x + nx * 4.2).toFixed(1)} ${(back.y + ny * 4.2).toFixed(1)}L${tip.x.toFixed(1)} ${tip.y.toFixed(1)}L${(back.x - nx * 4.2).toFixed(1)} ${(back.y - ny * 4.2).toFixed(1)}`;
     const cls = `edge ${toneOf(g, e)}${off(e) ? ' off' : ''}`;
     const go = () => open(e);
     lines.push(svg('g', { class: cls, onclick: go },
-      svg('line', { class: 'hit', x1: s.x, y1: s.y, x2: tip.x, y2: tip.y }),
-      svg('line', { x1: s.x, y1: s.y, x2: neck.x, y2: neck.y, 'stroke-width': wide }),
-      svg('path', { d: `M${tip.x} ${tip.y}L${neck.x - uy * w} ${neck.y + ux * w}L${neck.x + uy * w} ${neck.y - ux * w}Z` })));
+      svg('path', { class: 'hit', d: curve }), svg('path', { d: curve + arrow, 'stroke-width': wide })));
     if (!tagged(e)) continue;
     const text = formatMoney(e.a, base);
-    const tw = text.length * 7.3 + 14;
+    const tw = text.length * 7.2 + 8;
     // 金额标在线上，挨个位置试，选和头像、其他金额重叠最少的
     let spot = null;
     for (const t of [0.5, 0.42, 0.58, 0.34, 0.66, 0.27, 0.73]) {
-      const c = { x: s.x + (tip.x - s.x) * t, y: s.y + (tip.y - s.y) * t };
-      const box = [c.x - tw / 2, c.y - 12, tw, 24];
+      const p = at(t);
+      const box = [p.x - tw / 2, p.y - 10, tw, 20];
       const n = hits(box);
-      if (!spot || n < spot.n - 0.5) spot = { c, box, n };
+      if (!spot || n < spot.n - 0.5) spot = { p, box, n };
       if (!n) break;
     }
     boxes.push(spot.box);
@@ -136,22 +139,21 @@ function graph(g, edges, net, open, redraw) {
       class: cls, role: 'button', tabindex: 0, 'aria-label': `${You(g, e.from)} ${verb(g, e.from, 'owes', 'owe')} ${you(g, e.to)} ${text}`,
       onclick: go, onkeydown: (k) => { if (k.key === 'Enter' || k.key === ' ') { k.preventDefault(); go(); } },
     },
-    svg('rect', { x: spot.box[0], y: spot.box[1], width: tw, height: 24, rx: 12 }),
-    svg('text', { x: spot.c.x, y: spot.c.y + 4.5 }, text)));
+    svg('rect', { x: spot.box[0], y: spot.box[1] - 5, width: tw, height: 30, rx: 8 }),
+    svg('text', { x: spot.p.x, y: spot.p.y + 4.3 }, text)));
   }
   const nodes = ids.map((id) => {
     const p = pos.get(id);
-    const up = p.y < HGT / 2 - 1;
     const name = You(g, id);
     const far = focus && id !== focus && !edges.some((e) => !off(e) && (e.from === id || e.to === id));
     const toggle = () => { focus = focus === id ? null : id; redraw(); };
-    const y = up ? p.y - R - 22 : p.y + R + 17;
+    const y = isUp(p) ? p.y - R - 24 : p.y + R + 18;
     return svg('g', {
-      class: `node${far ? ' off' : ''}${focus === id ? ' on' : ''}`, role: 'button', tabindex: 0, 'aria-pressed': String(focus === id), 'aria-label': `${name}, ${net[id] > 0 ? '+' : ''}${formatMoney(net[id], base)}`,
+      class: `node a${colorOf(id)}${far ? ' off' : ''}${focus === id ? ' on' : ''}`, role: 'button', tabindex: 0, 'aria-pressed': String(focus === id), 'aria-label': `${name}, ${net[id] > 0 ? '+' : ''}${formatMoney(net[id], base)}`,
       onclick: toggle, onkeydown: (k) => { if (k.key === 'Enter' || k.key === ' ') { k.preventDefault(); toggle(); } },
     },
-    svg('circle', { class: `f${colorOf(id)}`, cx: p.x, cy: p.y, r: R }),
-    svg('text', { class: 'letter', x: p.x, y: p.y + 6.5 }, [...nameOf(g, id)][0].toUpperCase()),
+    svg('circle', { cx: p.x, cy: p.y, r: R }),
+    svg('text', { class: 'letter', x: p.x, y: p.y + 5.5 }, [...nameOf(g, id)][0].toUpperCase()),
     svg('text', { class: 'who-name', x: p.x, y }, [...name].length > 11 ? `${[...name].slice(0, 10).join('')}…` : name),
     svg('text', { class: `who-net ${net[id] > 0 ? 'pos' : net[id] < 0 ? 'neg' : ''}`, x: p.x, y: y + 15 }, `${net[id] > 0 ? '+' : ''}${formatMoney(net[id], base)}`));
   });
