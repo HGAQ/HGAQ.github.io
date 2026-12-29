@@ -1,10 +1,10 @@
 import {
   CURRENCIES, TYPES, groupType, cat, formatMoney, members, balances, directDebts, myTotals, txNet, liveTx, ledger, newId, unpackGroup,
-} from './core.js?v=7';
-import { h, icon, iconBtn, tile, avatar, money, toast, sheet, select, copyText, dayText, assignColors } from './ui.js?v=7';
-import * as store from './store.js?v=7';
-import { expenseForm, paymentForm, restoreTx } from './form.js?v=7';
-import { owePage } from './owe.js?v=7';
+} from './core.js?v=8';
+import { h, icon, iconBtn, tile, avatar, money, toast, sheet, select, copyText, dayText, assignColors } from './ui.js?v=8';
+import * as store from './store.js?v=8';
+import { expenseForm, paymentForm, restoreTx } from './form.js?v=8';
+import { owePage } from './owe.js?v=8';
 
 const root = document.getElementById('app');
 const go = (hash, replace) => {

@@ -1,8 +1,8 @@
 // 谁欠谁：关系图、列表、点开看明细
-import { cat, formatMoney, members, balances, directDebts, simplifyDebts, pairDetail, liveTx } from './core.js?v=7';
-import { h, svg, icon, tile, avatar, colorOf, money, sheet, dayText } from './ui.js?v=7';
-import { getMe } from './store.js?v=7';
-import { expenseForm, paymentForm } from './form.js?v=7';
+import { cat, formatMoney, members, balances, directDebts, simplifyDebts, pairDetail, liveTx } from './core.js?v=8';
+import { h, svg, icon, tile, avatar, colorOf, money, sheet, dayText } from './ui.js?v=8';
+import { getMe } from './store.js?v=8';
+import { expenseForm, paymentForm } from './form.js?v=8';
 
 let mode = 'direct'; // direct：按账单，每笔都能查；simple：合并成最少的转账次数
 let focus = null; // 点了头像后只看这个人的

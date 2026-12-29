@@ -2,9 +2,9 @@
 import {
   CURRENCIES, CATEGORIES, cur, cat, guessCategory, parseAmount, formatMoney, formatInput,
   splitExpense, apportion, toBase, members, isoDate, newId,
-} from './core.js?v=7';
-import { h, icon, iconBtn, tile, avatar, sheet, select, toast, dayText } from './ui.js?v=7';
-import { getGroup, getMe, commit } from './store.js?v=7';
+} from './core.js?v=8';
+import { h, icon, iconBtn, tile, avatar, sheet, select, toast, dayText } from './ui.js?v=8';
+import { getGroup, getMe, commit } from './store.js?v=8';
 
 const today = () => isoDate(new Date());
 const fmtRate = (r) => String(Number(r.toPrecision(6)));

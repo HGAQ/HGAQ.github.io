@@ -115,7 +115,7 @@ main { max-width: 560px; min-height: 100dvh; margin: 0 auto; background: var(--b
 .sheet > :last-child { padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
 .sheet.full { max-width: none; height: 100dvh; max-height: 100dvh; border-radius: 0; margin: 0; }
 @media (min-width: 600px) {
-  .sheet, .sheet.full { max-width: 440px; height: auto; margin: auto; border-radius: 14px; }
+  .sheet, .sheet.full { max-width: 440px; height: fit-content; max-height: 88dvh; margin: auto; border-radius: 14px; }
 }
 .on { color: var(--green); }
 
