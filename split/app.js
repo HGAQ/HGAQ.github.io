@@ -1,9 +1,10 @@
 import {
-  CURRENCIES, TYPES, groupType, cat, formatMoney, members, balances, simplifyDebts, txNet, liveTx, ledger, newId, unpackGroup,
-} from './core.js?v=5';
-import { h, icon, iconBtn, tile, avatar, money, toast, sheet, select, copyText, dayText, assignColors } from './ui.js?v=5';
-import * as store from './store.js?v=5';
-import { expenseForm, paymentForm, restoreTx } from './form.js?v=5';
+  CURRENCIES, TYPES, groupType, cat, formatMoney, members, balances, directDebts, myTotals, txNet, liveTx, ledger, newId, unpackGroup,
+} from './core.js?v=6';
+import { h, icon, iconBtn, tile, avatar, money, toast, sheet, select, copyText, dayText, assignColors } from './ui.js?v=6';
+import * as store from './store.js?v=6';
+import { expenseForm, paymentForm, restoreTx } from './form.js?v=6';
+import { owePage } from './owe.js?v=6';
 
 const root = document.getElementById('app');
 const go = (hash, replace) => {
@@ -16,14 +17,14 @@ const you = (g, id) => (isMe(g, id) ? 'you' : nameOf(g, id)); // 句中
 const typeTile = (g, cls) => tile(groupType(g).icon, `g-${groupType(g).id}`, cls);
 
 function render() {
-  const [page, id] = location.hash.replace(/^#\/?/, '').split('/');
+  const [page, id, tab] = location.hash.replace(/^#\/?/, '').split('/');
   if (page === 'import') return importLink(id);
   if (page === 'join') return joinLink(id);
   const g = page === 'g' ? store.getGroup(id) : null;
   if (page === 'g' && !g) return go('#/', true);
   if (g) { assignColors(g); store.watch(g.id); } else store.unwatch();
   document.title = g ? g.meta.name : 'Split';
-  root.replaceChildren(store.storageBroken() ? h('p.banner', { role: 'alert' }, 'Nothing can be saved here. Turn off private browsing.') : '', g ? groupPage(g) : homePage());
+  root.replaceChildren(store.storageBroken() ? h('p.banner', { role: 'alert' }, 'Nothing can be saved here. Turn off private browsing.') : '', !g ? homePage() : tab === 'owe' ? owePage(g, render) : groupPage(g));
   return undefined;
 }
 
@@ -90,25 +91,34 @@ function newGroup() {
 
 function groupPage(g) {
   const me = store.getMe(g.id);
-  const net = balances(g);
-  const debts = simplifyDebts(net);
+  const edges = directDebts(g);
   const alone = members(g).length < 2;
   const add = () => (alone ? addPeople(g.id, () => expenseForm(g.id)) : expenseForm(g.id));
-  const mine = debts.filter((d) => d.from === me || d.to === me);
   const bills = liveTx(g).sort((a, b) => (a.d !== b.d ? (a.d < b.d ? 1 : -1) : b.c - a.c));
   return h('main.group', null,
     h('header.bar', null, h('a.icon-btn', { href: '#/', 'aria-label': 'Back' }, icon('caret-left')), h('span.grow'),
       cloudBtn(g.id), iconBtn('share-network', 'Share', () => share(g.id)), iconBtn('gear-six', 'Settings', () => settings(g.id))),
     h('div.head', null, typeTile(g, 'xl'), h('div.grow', null, h('h1', null, g.meta.name),
-      !me ? null : mine.length ? mine.slice(0, 3).map((d) => h('p', { class: d.to === me ? 'pos' : 'neg' },
-        d.to === me ? `${nameOf(g, d.from)} owes you ` : `You owe ${nameOf(g, d.to)} `, money(d.a, g.meta.cur)))
-        : h('p.muted', null, bills.length ? 'You are settled up' : alone ? 'Just you' : `${members(g).length} people`))),
+      h('p.muted', null, alone ? 'Just you' : `${members(g).length} people`))),
+    me && bills.length ? totals(g, me, edges) : null,
     me ? h('div.actions', null,
-      h('button', { type: 'button', onclick: () => settle(g.id) }, icon('hand-coins'), 'Settle up'),
+      h('button', { type: 'button', onclick: () => go(`#/g/${g.id}/owe`) }, icon('graph'), 'Who owes who'),
       h('button', { type: 'button', onclick: () => addPeople(g.id) }, icon('user-plus'), 'Add people'),
       h('button', { type: 'button', onclick: () => activity(g.id) }, icon('clock-counter-clockwise'), 'Activity')) : whoPicker(g),
     bills.length ? billList(g, bills, me) : h('div.blank.small', null, icon('receipt'), h('p.muted', null, 'No expenses yet')),
     me ? h('div.fab-wrap', null, h('button.fab', { type: 'button', onclick: add }, icon('plus'), 'Add expense')) : null);
+}
+
+/** 三个数：别人欠我、我欠别人、抵消后。点开是关系图。 */
+function totals(g, me, edges) {
+  const { owed, owe: owing } = myTotals(g, me, edges);
+  const v = owed - owing;
+  const cur = g.meta.cur;
+  if (!owed && !owing) return h('a.totals.even', { href: `#/g/${g.id}/owe` }, h('span.pos', null, icon('check-circle')), 'You are settled up');
+  return h('a.totals', { href: `#/g/${g.id}/owe` },
+    h('span', { class: owed ? 'pos' : 'muted' }, h('small', null, icon('arrow-down-left'), 'Owed to you'), money(owed, cur)),
+    h('span', { class: owing ? 'neg' : 'muted' }, h('small', null, icon('arrow-up-right'), 'You owe'), money(owing, cur)),
+    h('span', { class: tone(v) }, h('small', null, icon('equals'), v >= 0 ? 'You get' : 'You pay'), money(Math.abs(v), cur)));
 }
 
 function billList(g, bills, me) {
@@ -229,23 +239,7 @@ function settings(id) {
   });
 }
 
-// ---------- 结算、动态 ----------
-
-function settle(id) {
-  const g = store.getGroup(id);
-  const base = g.meta.cur;
-  const net = balances(g);
-  const debts = simplifyDebts(net);
-  if (members(g).length < 2) { addPeople(id); return; }
-  sheet('Settle up', (close) => (!debts.length
-    ? h('div.blank.small', null, h('span.pos', null, icon('check-circle')), h('p', null, 'All settled up'), h('button.wide', { type: 'button', onclick: () => { close(); paymentForm(id); } }, icon('money'), 'Record a payment'))
-    : h('div', null,
-      h('ul.rows', null, debts.map((d) => h('li', null, h('button.row', { type: 'button', onclick: () => { close(); paymentForm(id, d); } },
-        h('span.pair', null, avatar(g.members[d.from]), icon('arrow-right'), avatar(g.members[d.to])),
-        h('span.grow', null, `${You(g, d.from)} ${isMe(g, d.from) ? 'pay' : 'pays'} ${you(g, d.to)}`), money(d.a, base, 'strong'), h('span.muted', null, icon('caret-right')))))),
-      h('ul.rows.net', null, Object.values(g.members).filter((m) => !m.del || net[m.id]).sort((a, b) => net[b.id] - net[a.id]).map((m) => h('li', null, h('div.row', null,
-        avatar(m), h('span.grow', null, You(g, m.id)), net[m.id] ? h('span.amt', { class: tone(net[m.id]) }, h('small', null, (net[m.id] > 0 ? ['get back', 'gets back'] : ['owe', 'owes'])[m.id === store.getMe(id) ? 0 : 1]), money(Math.abs(net[m.id]), base)) : h('span.muted', null, icon('check')))))))));
-}
+// ---------- 动态 ----------
 
 function activity(id) {
   sheet('Activity', (close) => {

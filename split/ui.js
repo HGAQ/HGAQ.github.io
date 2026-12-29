@@ -1,7 +1,7 @@
 // 小工具：建节点、图标、头像、提示条、面板。
 // 所有来自用户的文字都走 textContent，不拼 HTML。
-import { formatMoney } from './core.js?v=5';
-import { ICONS } from './icons.js?v=5';
+import { formatMoney } from './core.js?v=6';
+import { ICONS } from './icons.js?v=6';
 
 const SVG = 'http://www.w3.org/2000/svg';
 
@@ -17,6 +17,16 @@ export function h(tag, props, ...kids) {
     else el.setAttribute(k, v === true ? '' : v);
   }
   el.append(...kids.flat(3).filter((x) => x !== null && x !== undefined && x !== false));
+  return el;
+}
+
+/** 建 SVG 节点，用法同 h。 */
+export function svg(tag, props, ...kids) {
+  const el = document.createElementNS(SVG, tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v); else el.setAttribute(k, typeof v === 'number' ? +v.toFixed(2) : v);
+  }
+  el.append(...kids.flat(2));
   return el;
 }
 
@@ -43,9 +53,10 @@ const colors = new Map();
 export function assignColors(g) {
   Object.values(g.members).sort((a, b) => a.c - b.c || (a.id < b.id ? -1 : 1)).forEach((m, i) => colors.set(m.id, i % 8));
 }
+export const colorOf = (id) => colors.get(id) || 0;
 /** 名字首字的圆头像。 */
 export function avatar(m, cls = '') {
-  return h('span.avatar', { class: `a${colors.get(m.id) || 0} ${cls}`, 'aria-hidden': 'true' }, [...(m.name || '?')][0].toUpperCase());
+  return h('span.avatar', { class: `a${colorOf(m.id)} ${cls}`, 'aria-hidden': 'true' }, [...(m.name || '?')][0].toUpperCase());
 }
 
 export const money = (minor, code, cls = '') => h('span.num', { class: cls }, formatMoney(minor, code));

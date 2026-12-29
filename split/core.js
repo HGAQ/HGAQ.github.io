@@ -186,6 +186,102 @@ export function balances(g) {
   return net;
 }
 
+/** 一笔账里谁欠谁：[{ from, to, a }]。只有一个人付钱时，就是每个人欠他自己的那份。 */
+export function txDebts(t, base) {
+  const net = txNet(t, base);
+  const deb = Object.keys(net).filter((k) => net[k] < 0).sort().map((k) => [k, -net[k]]);
+  const cre = Object.keys(net).filter((k) => net[k] > 0).sort().map((k) => [k, net[k]]);
+  const out = [];
+  let j = 0;
+  for (const [from, amt] of deb) {
+    let rest = amt;
+    while (rest > 0 && j < cre.length) {
+      const a = Math.min(rest, cre[j][1]);
+      out.push({ from, to: cre[j][0], a });
+      rest -= a;
+      cre[j][1] -= a;
+      if (!cre[j][1]) j++;
+    }
+  }
+  return out;
+}
+
+const bigFirst = (p, q) => q.a - p.a || (p.from + p.to < q.from + q.to ? -1 : 1);
+
+/**
+ * 按账单直接算谁欠谁：同两个人之间互相抵消，再去掉绕圈的欠款（甲欠乙、乙欠丙、丙欠甲）。
+ * 绕圈出现在有人按「最少转账」付过钱之后；去掉它们，大家都结清时这里就是空的。
+ */
+export function directDebts(g) {
+  const owe = {}; // owe[from][to] > 0
+  const add = (from, to, a) => {
+    const back = owe[to]?.[from] || 0;
+    const v = (owe[from]?.[to] || 0) + a - back;
+    if (owe[to]) delete owe[to][from];
+    if (owe[from]) delete owe[from][to];
+    if (v > 0) (owe[from] ||= {})[to] = v;
+    if (v < 0) (owe[to] ||= {})[from] = -v;
+  };
+  for (const t of liveTx(g)) for (const d of txDebts(t, g.meta.cur)) add(d.from, d.to, d.a);
+  const next = (id) => Object.keys(owe[id] || {}).sort();
+  const findCycle = () => {
+    const done = new Set();
+    const path = [];
+    const visit = (id) => {
+      const at = path.indexOf(id);
+      if (at >= 0) return path.slice(at);
+      if (done.has(id)) return null;
+      path.push(id);
+      for (const to of next(id)) { const c = visit(to); if (c) return c; }
+      path.pop();
+      done.add(id);
+      return null;
+    };
+    for (const id of Object.keys(owe).sort()) { const c = visit(id); if (c) return c; }
+    return null;
+  };
+  for (let c = findCycle(); c; c = findCycle()) {
+    const steps = c.map((id, i) => [id, c[(i + 1) % c.length]]);
+    const min = Math.min(...steps.map(([x, y]) => owe[x][y]));
+    for (const [x, y] of steps) { owe[x][y] -= min; if (!owe[x][y]) delete owe[x][y]; }
+  }
+  return Object.entries(owe).flatMap(([from, to]) => Object.entries(to).map(([id, a]) => ({ from, to: id, a }))).sort(bigFirst);
+}
+
+/**
+ * 两个人之间的明细。lent：to 替 from 付的；back：from 替 to 付的；paid：两人之间的还款（from 付给 to 为正）。
+ * net = lent − back − paid。
+ */
+export function pairDetail(g, from, to) {
+  const out = { lent: [], back: [], paid: [], lentSum: 0, backSum: 0, paidSum: 0, net: 0 };
+  for (const t of liveTx(g)) {
+    for (const d of txDebts(t, g.meta.cur)) {
+      const fwd = d.from === from && d.to === to;
+      if (!fwd && !(d.from === to && d.to === from)) continue;
+      // 还款在账上是「收款人欠付款人」，所以方向和花费相反
+      const kind = t.k === 'p' ? 'paid' : fwd ? 'lent' : 'back';
+      const a = t.k === 'p' && fwd ? -d.a : d.a;
+      out[kind].push({ t, a });
+      out[`${kind}Sum`] += a;
+    }
+  }
+  out.net = out.lentSum - out.backSum - out.paidSum;
+  for (const k of ['lent', 'back', 'paid']) out[k].sort((x, y) => (x.t.d !== y.t.d ? (x.t.d < y.t.d ? 1 : -1) : y.t.c - x.t.c));
+  return out;
+}
+
+/** 某人的两个总数：别人欠他的、他欠别人的（抵消之前）。已经两清的人不算在内；两数之差就是他的净额。 */
+export function myTotals(g, me, edges = directDebts(g)) {
+  let owed = 0;
+  let owe = 0;
+  for (const e of edges) {
+    if (e.from !== me && e.to !== me) continue;
+    const other = pairDetail(g, e.from, e.to).backSum; // 反方向被抵掉的部分
+    if (e.to === me) { owed += e.a + other; owe += other; } else { owe += e.a + other; owed += other; }
+  }
+  return { owed, owe };
+}
+
 function greedy(entries) {
   const deb = entries.filter((e) => e[1] < 0).map(([id, v]) => [id, -v]);
   const cre = entries.filter((e) => e[1] > 0).map(([id, v]) => [id, v]);
@@ -232,7 +328,7 @@ export function simplifyDebts(net) {
     mask ^= 1 << drop[mask];
     if (sum[mask] === 0) { out.push(...greedy(part)); part = []; }
   }
-  return out.sort((p, q) => q.a - p.a || (p.from + p.to < q.from + q.to ? -1 : 1));
+  return out.sort(bigFirst);
 }
 
 const pad = (n) => String(n).padStart(2, '0');

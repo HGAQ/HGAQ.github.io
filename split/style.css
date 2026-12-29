@@ -75,6 +75,11 @@ main { max-width: 560px; min-height: 100dvh; margin: 0 auto; background: var(--b
 .head { display: flex; gap: 16px; align-items: center; padding: 4px 16px 16px; }
 .head h1 { font-size: 22px; line-height: 1.3; overflow-wrap: anywhere; }
 .head p { font-size: 15px; margin-top: 2px; }
+.totals { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 8px; margin: 0 16px 12px; padding: 12px 14px; background: var(--sunk); border-radius: 12px; }
+.totals small { display: flex; align-items: center; gap: 4px; font-weight: 500; margin-bottom: 2px; white-space: nowrap; }
+.totals small .icon { font-size: 10px; }
+.totals .num { font-size: 18px; font-weight: 700; }
+.totals.even { display: flex; justify-content: flex-start; align-items: center; font-weight: 500; }
 .actions { display: flex; gap: 8px; padding: 0 16px 8px; }
 .actions button { flex: 1; display: grid; justify-items: center; gap: 4px; padding: 10px 4px; white-space: nowrap; border: 1px solid var(--line); border-radius: 8px; font-size: 14px; font-weight: 500; }
 .actions .icon { font-size: 17px; }
@@ -180,3 +185,38 @@ input::placeholder { color: var(--field); font-weight: 400; }
 .toast { pointer-events: auto; background: var(--ink); color: var(--bg); border-radius: 10px; padding: 11px 18px; display: flex; gap: 16px; font-size: 15px; }
 .toast button { font-weight: 600; }
 @media (prefers-reduced-motion: reduce) { *, ::before { animation: none !important; } }
+
+/* 谁欠谁 */
+.who-row { word-break: keep-all; overflow-wrap: anywhere; line-height: 1.3; }
+.net .row { gap: 10px; }
+.seg small { font-weight: 400; color: var(--muted); font-size: 12px; }
+.graph { display: block; width: 100%; max-height: 62dvh; padding: 4px 8px; user-select: none; -webkit-user-select: none; }
+.graph g { cursor: pointer; transition: opacity .2s; }
+.graph g.off { opacity: .14; }
+.graph line { stroke: var(--c); }
+.graph .hit { stroke: transparent; stroke-width: 26; }
+.graph path { fill: var(--c); }
+.graph text { text-anchor: middle; font-size: 13px; fill: var(--ink); font-variant-numeric: tabular-nums; }
+.edge { --c: #A3ABB6; }
+.edge.pos { --c: var(--pos); } .edge.neg { --c: var(--neg); }
+.edge rect { fill: var(--bg); stroke: var(--c); stroke-width: 1.2; }
+.edge text { font-weight: 600; }
+.edge.pos text { fill: var(--pos); } .edge.neg text { fill: var(--neg); }
+.graph .letter { fill: #fff; font-size: 19px; font-weight: 600; }
+.graph .who-name { font-weight: 600; font-size: 14px; }
+.graph .who-net { font-size: 12.5px; fill: var(--muted); } .graph .who-net.pos { fill: var(--pos); } .graph .who-net.neg { fill: var(--neg); }
+.node.on circle { stroke: var(--ink); stroke-width: 3; }
+.graph g:focus { outline: 0; }
+.graph g:focus-visible rect, .graph g:focus-visible circle { stroke: var(--ink); stroke-width: 3; }
+.f0 { fill: #C2562D; } .f1 { fill: #3F7FBF; } .f2 { fill: #7B5FB8; } .f3 { fill: #3D8B52; }
+.f4 { fill: #B8467E; } .f5 { fill: #967114; } .f6 { fill: #1C8391; } .f7 { fill: #6B7280; }
+.other { color: var(--ink); }
+.pair-head { display: grid; justify-items: center; gap: 6px; padding: 22px 16px 14px; text-align: center; }
+.pair.lg { gap: 16px; } .pair.lg .icon { font-size: 16px; }
+.pair-head p { margin-top: 6px; }
+.pair-head .sum { font-size: 30px; font-weight: 700; line-height: 1.2; }
+.detail h3 { display: flex; gap: 12px; margin: 0; padding: 12px 16px 6px; font-size: 14px; font-weight: 600; border-top: 1px solid var(--line); }
+.detail .row { min-height: 54px; padding-block: 7px; }
+.detail .total-line { font-size: 17px; padding-block: 14px; }
+.primary.pay { margin: 4px 16px 0; width: calc(100% - 32px); justify-content: center; }
+@media (max-width: 350px) { .totals .num { font-size: 15px; } .actions button { font-size: 13px; } }
