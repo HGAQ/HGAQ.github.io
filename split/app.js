@@ -1,10 +1,11 @@
 import {
   CURRENCIES, TYPES, groupType, cat, formatMoney, members, balances, directDebts, myTotals, txNet, liveTx, ledger, newId, unpackGroup,
-} from './core.js?v=8';
-import { h, icon, iconBtn, tile, avatar, money, toast, sheet, select, copyText, dayText, assignColors } from './ui.js?v=8';
-import * as store from './store.js?v=8';
-import { expenseForm, paymentForm, restoreTx } from './form.js?v=8';
-import { owePage } from './owe.js?v=8';
+} from './core.js?v=9';
+import { h, icon, iconBtn, tile, avatar, money, toast, sheet, select, copyText, dayText, assignColors } from './ui.js?v=9';
+import * as store from './store.js?v=9';
+import { expenseForm, paymentForm, restoreTx } from './form.js?v=9';
+import { owePage } from './owe.js?v=9';
+import { importSplitwise } from './import.js?v=9';
 
 const root = document.getElementById('app');
 const go = (hash, replace) => {
@@ -42,7 +43,8 @@ function homePage() {
   const gs = store.allGroups();
   if (!gs.length) {
     return h('main.blank', null, h('img', { src: 'icon.svg', alt: '', width: 88, height: 88 }), h('h1', null, 'Split'),
-      h('button.primary', { type: 'button', onclick: newGroup }, icon('plus'), 'New group'));
+      h('button.primary', { type: 'button', onclick: newGroup }, icon('plus'), 'New group'),
+      h('button.textual', { type: 'button', onclick: fromSplitwise }, icon('download-simple'), 'Import from Splitwise'));
   }
   const tot = {};
   for (const g of gs) {
@@ -64,6 +66,8 @@ function homePage() {
 const tone = (v) => (v > 0 ? 'pos' : v < 0 ? 'neg' : 'muted');
 const owe = (v) => (v > 0 ? 'you are owed' : 'you owe');
 const splitNames = (s) => [...new Set(s.split(/[,，、;；\n]+/).map((x) => x.trim().slice(0, 40)).filter(Boolean))];
+
+const fromSplitwise = () => importSplitwise((id) => go(`#/g/${id}`));
 
 function newGroup() {
   let type = 'trip';
@@ -92,7 +96,8 @@ function newGroup() {
   h('label.with-icon', null, icon('pencil-simple'), name),
   h('label.with-icon', null, icon('user-check'), mine),
   h('label.with-icon', null, icon('users-three'), rest),
-  h('label.with-icon', null, icon('money'), code)), { actions: () => h('button.save', { type: 'submit', form: 'grp' }, 'Create') });
+  h('label.with-icon', null, icon('money'), code),
+  h('button.textual', { type: 'button', onclick: () => { done(); fromSplitwise(); } }, icon('download-simple'), 'Import from Splitwise')), { actions: () => h('button.save', { type: 'submit', form: 'grp' }, 'Create') });
 }
 
 // ---------- 群组 ----------
@@ -255,7 +260,7 @@ function activity(id) {
     const ev = [];
     for (const t of Object.values(g.tx)) {
       const what = t.k === 'p' ? `a ${formatMoney(t.a, t.cur)} payment` : t.t;
-      const e = (at, by, verb, undo) => ev.push({ at, text: `${by ? You(g, by) : 'Someone'} ${verb} ${what}`, t, undo });
+      const e = (at, by, verb, undo) => ev.push({ at, text: by ? `${You(g, by)} ${verb} ${what}` : `Imported ${what}`, t, undo });
       e(t.c, t.cb, 'added');
       if (t.del) e(t.u, t.ub, 'deleted', true); else if (t.ub && t.u > t.c + 1000) e(t.u, t.ub, 'edited');
     }

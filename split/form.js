@@ -2,15 +2,15 @@
 import {
   CURRENCIES, CATEGORIES, cur, cat, guessCategory, parseAmount, formatMoney, formatInput,
   splitExpense, apportion, toBase, members, isoDate, newId,
-} from './core.js?v=8';
-import { h, icon, iconBtn, tile, avatar, sheet, select, toast, dayText } from './ui.js?v=8';
-import { getGroup, getMe, commit } from './store.js?v=8';
+} from './core.js?v=9';
+import { h, icon, iconBtn, tile, avatar, sheet, select, toast, dayText } from './ui.js?v=9';
+import { getGroup, getMe, commit } from './store.js?v=9';
 
 const today = () => isoDate(new Date());
-const fmtRate = (r) => String(Number(r.toPrecision(6)));
+export const fmtRate = (r) => String(Number(r.toPrecision(6)));
 
 /** 取某天的汇率；那天还没有数据就用最近一天的。 */
-async function fetchRate(from, to, date) {
+export async function fetchRate(from, to, date) {
   const [f, t] = [from.toLowerCase(), to.toLowerCase()];
   const tags = date >= '2024-03-02' && date < today() ? [date, 'latest'] : ['latest'];
   for (const tag of tags) {

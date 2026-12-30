@@ -1,8 +1,8 @@
 // 本机存储与云端同步。界面只和这里打交道，不直接碰 localStorage 或网络。
-import { SYNC_URL } from './config.js?v=8';
+import { SYNC_URL } from './config.js?v=9';
 import {
   cleanGroup, cleanTx, cleanMember, mergeGroup, diffPaths, same, isId,
-} from './core.js?v=8';
+} from './core.js?v=9';
 
 const KEY = 'aa:g:';
 const groups = new Map();

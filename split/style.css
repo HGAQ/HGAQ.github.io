@@ -29,6 +29,7 @@ small { font-size: 13px; }
 .pos { color: var(--pos); } .neg { color: var(--neg); } .muted { color: var(--muted); }
 .strong { font-weight: 600; }
 .grow { flex: 1; min-width: 0; }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .offscreen { position: fixed; opacity: 0; }
 
 main { max-width: 560px; min-height: 100dvh; margin: 0 auto; background: var(--bg); padding: env(safe-area-inset-top) 0 calc(96px + env(safe-area-inset-bottom)); }
@@ -183,6 +184,26 @@ input::placeholder { color: var(--field); font-weight: 400; }
 .wide { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 13px; border: 1px solid var(--line); border-radius: 10px; font-weight: 500; }
 .wide .icon { font-size: 14px; }
 .blank .wide { padding-inline: 24px; margin-top: 8px; }
+.textual { display: flex; align-items: center; justify-content: center; gap: 7px; padding: 10px; color: var(--green); font-weight: 500; }
+.textual .icon { font-size: 13px; }
+/* 导入 */
+.steps { display: grid; gap: 16px; margin: 4px 0 8px; }
+.steps li { display: flex; gap: 14px; align-items: center; line-height: 1.4; }
+.steps b { display: block; font-weight: 600; }
+.step { width: 44px; height: 44px; border-radius: 12px; background: var(--sunk); display: grid; place-items: center; flex: none; font-size: 17px; }
+.pick { justify-content: center; }
+.pick-me { text-align: center; }
+.pick-me > div { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 12px; }
+.pick-me label { position: relative; width: 80px; display: grid; justify-items: center; gap: 6px; font-size: 14px; overflow-wrap: anywhere; line-height: 1.25; cursor: pointer; }
+.pick-me input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.pick-me input:checked + .avatar { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--green); }
+.pick-me input:checked ~ span:last-child { font-weight: 600; color: var(--green); }
+.pick-me input:focus-visible + .avatar { outline: 2px solid var(--ink); outline-offset: 5px; }
+.checks { display: grid; gap: 9px; font-size: 15px; }
+.checks li { display: flex; gap: 10px; align-items: center; }
+.checks .icon { font-size: 14px; }
+.rate-in span { white-space: nowrap; color: var(--muted); }
+.rate-in input { text-align: right; }
 .tag { font-size: 13px; color: var(--muted); width: 44px; text-align: center; }
 
 #toasts { position: fixed; inset: auto 0 calc(92px + env(safe-area-inset-bottom)); display: grid; justify-items: center; padding: 0 16px; pointer-events: none; z-index: 10; }

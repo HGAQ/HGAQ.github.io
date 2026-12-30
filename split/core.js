@@ -10,6 +10,13 @@ export const CURRENCIES = [
   ['VND', 'Vietnamese dong', 'VND ', 0], ['IDR', 'Indonesian rupiah', 'IDR ', 0], ['INR', 'Indian rupee', 'INR ', 2],
   ['MXN', 'Mexican peso', 'MX$', 2], ['SEK', 'Swedish krona', 'SEK ', 2], ['DKK', 'Danish krone', 'DKK ', 2],
   ['NOK', 'Norwegian krone', 'NOK ', 2], ['ISK', 'Icelandic króna', 'ISK ', 0], ['TRY', 'Turkish lira', 'TRY ', 2],
+  ['PHP', 'Philippine peso', 'PHP ', 2], ['MOP', 'Macanese pataca', 'MOP ', 2], ['BRL', 'Brazilian real', 'R$', 2],
+  ['PLN', 'Polish złoty', 'PLN ', 2], ['CZK', 'Czech koruna', 'CZK ', 2], ['HUF', 'Hungarian forint', 'HUF ', 2],
+  ['RON', 'Romanian leu', 'RON ', 2], ['ILS', 'Israeli shekel', 'ILS ', 2], ['AED', 'UAE dirham', 'AED ', 2],
+  ['SAR', 'Saudi riyal', 'SAR ', 2], ['ZAR', 'South African rand', 'ZAR ', 2], ['EGP', 'Egyptian pound', 'EGP ', 2],
+  ['RUB', 'Russian ruble', 'RUB ', 2], ['UAH', 'Ukrainian hryvnia', 'UAH ', 2], ['PKR', 'Pakistani rupee', 'PKR ', 2],
+  ['BDT', 'Bangladeshi taka', 'BDT ', 2], ['LKR', 'Sri Lankan rupee', 'LKR ', 2], ['CLP', 'Chilean peso', 'CLP ', 0],
+  ['COP', 'Colombian peso', 'COP ', 2], ['ARS', 'Argentine peso', 'ARS ', 2], ['PEN', 'Peruvian sol', 'PEN ', 2],
 ].map(([code, name, sym, dec]) => ({ code, name, sym, dec }));
 
 const CUR = new Map(CURRENCIES.map((c) => [c.code, c]));
