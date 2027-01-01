@@ -1,11 +1,14 @@
 import {
   CURRENCIES, TYPES, groupType, cat, formatMoney, members, balances, directDebts, myTotals, txNet, liveTx, ledger, newId, unpackGroup,
-} from './core.js?v=9';
-import { h, icon, iconBtn, tile, avatar, money, toast, sheet, select, copyText, dayText, assignColors } from './ui.js?v=9';
-import * as store from './store.js?v=9';
-import { expenseForm, paymentForm, restoreTx } from './form.js?v=9';
-import { owePage } from './owe.js?v=9';
-import { importSplitwise } from './import.js?v=9';
+  settledBy, evens, findEvens,
+} from './core.js?v=10';
+import { h, icon, iconBtn, tile, avatar, money, toast, sheet, select, copyText, dayText, assignColors } from './ui.js?v=10';
+import * as store from './store.js?v=10';
+import { expenseForm, paymentForm, restoreTx } from './form.js?v=10';
+import { owePage } from './owe.js?v=10';
+import { importSplitwise, importShared } from './import.js?v=10';
+import { settleSheet, evenSheet, billSheet, evenText } from './settle.js?v=10';
+import { isApp, canInstall, install, onInstallChange, moveIn } from './install.js?v=10';
 
 const root = document.getElementById('app');
 const go = (hash, replace) => {
@@ -20,7 +23,7 @@ const typeTile = (g, cls) => tile(groupType(g).icon, `g-${groupType(g).id}`, cls
 /** 地址拆成 [页面, 群组编号, 子页]。聊天软件有时会在链接后面粘上标点或参数，编号只取认得的部分。 */
 function route() {
   const [page, id = '', tab = ''] = location.hash.replace(/^#\/?/, '').split('/');
-  return page === 'import' ? [page, id] : [page, id.match(/^g[0-9a-z]+/)?.[0] || '', tab.match(/^[a-z]*/)[0]];
+  return page === 'import' || page === 'all' ? [page, id] : [page, id.match(/^g[0-9a-z]+/)?.[0] || '', tab.match(/^[a-z]*/)[0]];
 }
 
 function render() {
@@ -29,8 +32,15 @@ function render() {
   if (page === 'join') return joinLink(id);
   // 直接把地址栏里的链接发给别人时，对方还没有这个群组，也当作加入
   if (page === 'g' && !store.getGroup(id) && store.cloudReady && !store.hasLeft(id)) return joinLink(id, tab);
+  if (page === 'shared') return sharedFile();
+  if (page === 'all' && isApp) return openAll(id);
   const g = page === 'g' ? store.getGroup(id) : null;
   if (page === 'g' && !g) return go('#/', true);
+  // 某笔还款之后大家正好两清：认成平账。开着面板时先不动，免得和正在改的内容打架
+  if (g && !document.querySelector('dialog[open]')) {
+    const found = findEvens(g);
+    if (found.length) return store.commit(g.id, (x) => found.forEach(x.auto));
+  }
   if (g) { assignColors(g); store.watch(g.id); } else store.unwatch();
   document.title = g ? g.meta.name : 'Split';
   root.replaceChildren(store.storageBroken() ? h('p.banner', { role: 'alert' }, 'Nothing can be saved here. Turn off private browsing.') : '', !g ? homePage() : tab === 'owe' ? owePage(g, render) : groupPage(g));
@@ -44,7 +54,8 @@ function homePage() {
   if (!gs.length) {
     return h('main.blank', null, h('img', { src: 'icon.svg', alt: '', width: 88, height: 88 }), h('h1', null, 'Split'),
       h('button.primary', { type: 'button', onclick: newGroup }, icon('plus'), 'New group'),
-      h('button.textual', { type: 'button', onclick: fromSplitwise }, icon('download-simple'), 'Import from Splitwise'));
+      h('button.textual', { type: 'button', onclick: fromSplitwise }, icon('download-simple'), 'Import from Splitwise'),
+      canInstall() ? h('button.textual', { type: 'button', onclick: install }, icon('device-mobile'), 'Install app') : null);
   }
   const tot = {};
   for (const g of gs) {
@@ -60,7 +71,9 @@ function homePage() {
       const v = me ? balances(g)[me] : 0;
       return h('li', null, h('a.row', { href: `#/g/${g.id}` }, typeTile(g, 'lg'), h('span.grow.name', null, g.meta.name),
         v ? h('span.amt', { class: tone(v) }, h('small', null, owe(v)), money(Math.abs(v), g.meta.cur)) : h('span.muted', null, icon('check'))));
-    })));
+    })),
+    canInstall() ? h('div.row.get-app', null, h('img', { src: 'icon.svg', alt: '', width: 48, height: 48 }), h('span.grow.name', null, 'Split app'),
+      h('button.small-btn', { type: 'button', onclick: install }, 'Install')) : null);
 }
 
 const tone = (v) => (v > 0 ? 'pos' : v < 0 ? 'neg' : 'muted');
@@ -127,36 +140,56 @@ function totals(g, me, edges) {
   const { owed, owe: owing } = myTotals(g, me, edges);
   const v = owed - owing;
   const cur = g.meta.cur;
-  if (!owed && !owing) return h('a.totals.even', { href: `#/g/${g.id}/owe` }, h('span.pos', null, icon('check-circle')), 'You are settled up');
-  return h('a.totals', { href: `#/g/${g.id}/owe` },
+  const settle = edges.length ? h('button.settle', { type: 'button', onclick: () => settleSheet(g.id) }, icon('check-circle'), 'Settle up') : null;
+  if (!owed && !owing) return h('div.totals-box', null, h('a.totals.even', { href: `#/g/${g.id}/owe` }, h('span.pos', null, icon('check-circle')), 'You are settled up'), settle);
+  return h('div.totals-box', null, h('a.totals', { href: `#/g/${g.id}/owe` },
     h('span', { class: owed ? 'pos' : 'muted' }, h('small', null, icon('arrow-down-left'), 'Owed to you'), money(owed, cur)),
     h('span', { class: owing ? 'neg' : 'muted' }, h('small', null, icon('arrow-up-right'), 'You owe'), money(owing, cur)),
-    h('span', { class: tone(v) }, h('small', null, icon('equals'), v >= 0 ? 'You get' : 'You pay'), money(Math.abs(v), cur)));
+    h('span', { class: tone(v) }, h('small', null, icon('equals'), v >= 0 ? 'You get' : 'You pay'), money(Math.abs(v), cur))), settle);
 }
 
+/** 没结清的在最上面；每次平账自成一段，后面跟着它结清的账。 */
 function billList(g, bills, me) {
-  const out = [];
-  let month = '';
-  let ul;
-  for (const t of bills) {
-    const { ym } = dayText(t.d);
-    if (ym !== month) { month = ym; ul = h('ul.rows'); out.push(h('h2.month', null, ym), ul); }
-    ul.append(h('li', null, billRow(g, t, me)));
-  }
-  return h('section.bills', null, out);
+  const by = settledBy(g);
+  const months = (items) => {
+    const out = [];
+    let month = '';
+    let ul;
+    for (const [d, el] of items) {
+      const { ym } = dayText(d);
+      if (ym !== month) { month = ym; ul = h('ul.rows'); out.push(h('h2.month', null, ym), ul); }
+      ul.append(h('li', null, el));
+    }
+    return out;
+  };
+  return h('section.bills', null,
+    months(bills.filter((t) => !by.has(t.id)).map((t) => [t.d, billRow(g, t, me)])),
+    evens(g).map((e) => {
+      const list = bills.filter((t) => by.get(t.id) === e);
+      const fold = store.isFolded(e.id);
+      return h('div.settled', null, months([[e.d, evenRow(g, e, list.length, fold)], ...(fold ? [] : list.map((t) => [t.d, billRow(g, t, me, true)]))]));
+    }));
 }
 
-function billRow(g, t, me) {
+function evenRow(g, e, n, fold) {
+  const day = dayText(e.d);
+  return h('div.even-row', null,
+    h('button.row', { type: 'button', onclick: () => evenSheet(g.id, e.id) }, h('span.day', null, day.m, h('b', null, day.d)),
+      h('span.even-mark', null, icon('check-circle')), h('span.grow', null, h('span.name', null, 'Even'), h('small.muted', null, evenText(g, e)))),
+    h('button.fold', { type: 'button', 'aria-expanded': String(!fold), 'aria-label': `${n} settled bills`, onclick: () => store.setFolded(e.id, !fold) }, String(n), icon('caret-down')));
+}
+
+function billRow(g, t, me, done) {
   const base = g.meta.cur;
   const day = dayText(t.d);
   const when = h('span.day', null, day.m, h('b', null, day.d));
   if (t.k === 'p') {
-    return h('button.row', { type: 'button', onclick: () => paymentForm(g.id, { txId: t.id }) }, when, tile('money', 'pay'),
-      h('span.grow.slim', null, `${You(g, t.from)} paid ${you(g, t.to)}`), money(ledger(t, base).total, base, 'muted'));
+    return h('button.row', { class: done ? 'done' : '', type: 'button', onclick: () => (done ? billSheet(g.id, t.id) : paymentForm(g.id, { txId: t.id })) }, when, tile('money', 'pay'),
+      h('span.grow.slim.name', null, `${You(g, t.from)} paid ${you(g, t.to)}`), money(ledger(t, base).total, base, 'muted'));
   }
   const payers = Object.keys(t.pay).filter((k) => t.pay[k]);
   const v = me ? txNet(t, base)[me] : undefined;
-  return h('button.row', { type: 'button', onclick: () => expenseForm(g.id, t.id) }, when, tile(cat(t.cat).icon, t.cat),
+  return h('button.row', { class: done ? 'done' : '', type: 'button', onclick: () => (done ? billSheet(g.id, t.id) : expenseForm(g.id, t.id)) }, when, tile(cat(t.cat).icon, t.cat),
     h('span.grow', null, h('span.name', null, t.t),
       h('small.muted', null, payers.length > 1 ? `${payers.length} people paid ` : `${You(g, payers[0])} paid `, formatMoney(t.a, t.cur))),
     v ? h('span.amt', { class: tone(v) }, h('small', null, v > 0 ? 'you lent' : 'you borrowed'), money(Math.abs(v), base)) : me ? h('small.muted', null, v === 0 ? 'even' : 'not involved') : null);
@@ -259,6 +292,11 @@ function activity(id) {
     const g = store.getGroup(id);
     const ev = [];
     for (const t of Object.values(g.tx)) {
+      if (t.k === 's') { // 平账
+        ev.push({ at: t.c, text: t.cb ? `${You(g, t.cb)} settled up` : `Even on ${dayText(t.d).full}`, t });
+        if (t.del) ev.push({ at: t.u, text: `${t.ub ? You(g, t.ub) : 'Someone'} undid settling up`, t, undo: true });
+        continue;
+      }
       const what = t.k === 'p' ? `a ${formatMoney(t.a, t.cur)} payment` : t.t;
       const e = (at, by, verb, undo) => ev.push({ at, text: by ? `${You(g, by)} ${verb} ${what}` : `Imported ${what}`, t, undo });
       e(t.c, t.cb, 'added');
@@ -268,7 +306,7 @@ function activity(id) {
     if (!ev.length) return h('div.blank.small', null, icon('clock-counter-clockwise'), h('p.muted', null, 'No activity yet'));
     return h('ul.rows', null, ev.slice(0, 100).map((e) => {
       const d = new Date(e.at);
-      return h('li', null, h('div.row', null, e.t.k === 'p' ? tile('money', 'pay') : tile(cat(e.t.cat).icon, e.t.cat),
+      return h('li', null, h('div.row', null, e.t.k === 's' ? tile('check-circle', 'pay') : e.t.k === 'p' ? tile('money', 'pay') : tile(cat(e.t.cat).icon, e.t.cat),
         h('span.grow', null, h('span', null, e.text), h('small.muted', null, d.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }))),
         e.undo ? iconBtn('arrow-u-up-left', 'Restore', () => { close(); restoreTx(id, e.t.id); toast('Restored'); }) : null));
     }));
@@ -302,10 +340,28 @@ async function importLink(data) {
   store.absorb(g);
 }
 
+/** 从别的 App 分享过来的文件或文字，由 sw.js 先存着。 */
+async function sharedFile() {
+  history.replaceState(null, '', '#/');
+  render();
+  const link = await importShared((id) => go(`#/g/${id}`));
+  if (link) location.hash = link;
+}
+
+async function openAll(list) {
+  if (busy === list) return;
+  busy = list;
+  if (!store.hasMoved()) { loading(); await moveIn(list); }
+  busy = '';
+  history.replaceState(null, '', '#/');
+  render();
+}
+
 // ---------- 启动 ----------
 
 store.load();
 store.onChange(render);
+onInstallChange(render);
 addEventListener('hashchange', () => {
   store.forgetLeft(); // 重新点开链接就是想再加入
   const [page, id] = route();

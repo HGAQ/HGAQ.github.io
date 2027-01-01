@@ -1,6 +1,8 @@
 // 读 Splitwise 导出的表格（Export as spreadsheet）。只做换算，不碰页面和网络。
 // 每行：日期、内容、类别、金额、币种，后面每人一列净额（付的 − 该付的）；最后一行是各人的总余额。
-import { cur, CURRENCIES, guessCategory, splitExpense, apportion, toBase, newId } from './core.js?v=9';
+import {
+  cur, CURRENCIES, guessCategory, splitExpense, apportion, toBase, newId, hash, txNet, findEvens, settledBy,
+} from './core.js?v=10';
 
 const KNOWN = new Set(CURRENCIES.map((c) => c.code));
 const CATS = {
@@ -116,11 +118,18 @@ export function readSplitwise(text, file = '') {
   return { name: nameFromFile(file), people, rows, zero, bad, unknown: [...unknown], matched, currencies: Object.keys(count).sort((a, b) => count[b] - count[a]) };
 }
 
-/** 变成一个新群组。rates：{ 外币: 折合多少 base }。返回 { group, ids }，ids 与 people 一一对应。 */
-export function buildGroup(data, { name, base, rates = {}, now = Date.now() }) {
-  const ids = data.people.map(() => newId('m', 8));
-  const members = Object.fromEntries(data.people.map((n, i) => [ids[i], { id: ids[i], name: n, c: now + i, u: now }]));
-  const tx = {};
+/** 一笔账的指纹：日期、名字、金额、每人的净额。同一行再导一次，指纹不变。 */
+function keyOf(t, members) {
+  if (t.x) return t.x;
+  const net = t.k === 's' ? Object.fromEntries(t.p.flatMap((p) => [[p.f, p.a], [p.t, -p.a]])) : txNet({ ...t, r: 1 }, t.cur);
+  const who = Object.entries(net).filter(([, v]) => v).map(([id, v]) => `${members[id]?.x || members[id]?.name}:${v}`).sort();
+  const text = [t.d, t.k === 'p' ? '' : t.t || '', t.cur, t.a, ...who].join('|');
+  return hash(text).toString(36) + hash(`~${text}`).toString(36);
+}
+
+/** 每行变成一笔账。ids 与 people 一一对应。 */
+function toTx(data, ids, members, base, rates) {
+  const out = [];
   data.rows.forEach((row, k) => {
     const r = row.cur === base ? 1 : rates[row.cur];
     const plus = ids.filter((_, i) => row.net[i] > 0);
@@ -130,10 +139,10 @@ export function buildGroup(data, { name, base, rates = {}, now = Date.now() }) {
     if (toBase(a, row.cur, base, r) <= 0) return;
     const at = Date.parse(row.d) + 12 * 3600e3 + k * 1000; // 同一天的按文件里的先后排
     const common = { a, cur: row.cur, r, d: row.d, c: at, u: at };
+    const keep = (t) => { t.x = keyOf(t, members); out.push(t); };
     const minus = ids.filter((id) => netOf[id] < 0);
     if (row.pay && plus.length === 1 && minus.length === 1 && lent === a) {
-      const id = newId('t');
-      tx[id] = { ...common, id, k: 'p', from: plus[0], to: minus[0] };
+      keep({ ...common, id: newId('t'), k: 'p', from: plus[0], to: minus[0] });
       return;
     }
     // 文件里没写谁付了多少，只有净额：净额为正的当作付款人，总额里没人欠的部分就是他们自己的份
@@ -144,20 +153,62 @@ export function buildGroup(data, { name, base, rates = {}, now = Date.now() }) {
     const parts = Object.values(owed);
     let id = newId('t');
     let m = 'ex';
+    let s = owed;
     if (Math.max(...parts) - Math.min(...parts) <= 1) {
       // 看着是平分的就记成平分；零头给谁由编号决定，换几个编号试到和 Splitwise 一致
-      const s = Object.fromEntries(Object.keys(owed).map((p) => [p, 1]));
+      const even = Object.fromEntries(Object.keys(owed).map((p) => [p, 1]));
       for (let n = 0; n < 60; n++) {
-        const got = splitExpense({ id, a, m: 'eq', s }).owed;
-        if (Object.keys(owed).every((p) => got[p] === owed[p])) { m = 'eq'; break; }
+        const got = splitExpense({ id, a, m: 'eq', s: even }).owed;
+        if (Object.keys(owed).every((p) => got[p] === owed[p])) { m = 'eq'; s = even; break; }
         id = newId('t');
       }
-      tx[id] = { ...common, id, k: 'e', t: row.t, cat: row.cat, m, s: m === 'eq' ? s : owed, pay };
-      return;
     }
-    tx[id] = { ...common, id, k: 'e', t: row.t, cat: row.cat, m, s: owed, pay };
+    keep({ ...common, id, k: 'e', t: row.t, cat: row.cat, m, s, pay });
   });
+  return out;
+}
+
+/** 变成一个新群组。rates：{ 外币: 折合多少 base }。返回 { group, ids }，ids 与 people 一一对应。 */
+export function buildGroup(data, { name, base, rates = {}, now = Date.now() }) {
+  const ids = data.people.map(() => newId('m', 8));
+  const members = Object.fromEntries(data.people.map((n, i) => [ids[i], { id: ids[i], name: n, x: n, c: now + i, u: now }]));
   const has = (...c) => data.rows.filter((r) => c.includes(r.cat)).length;
   const type = has('rent', 'utility') ? 'home' : has('flight', 'hotel') ? 'trip' : 'other';
-  return { group: { id: newId('g', 24), meta: { name, cur: base, type, c: now, u: now }, members, tx }, ids };
+  const tx = Object.fromEntries(toTx(data, ids, members, base, rates).map((t) => [t.id, t]));
+  const group = { id: newId('g', 24), meta: { name, cur: base, type, c: now, u: now }, members, tx };
+  for (const e of findEvens(group)) tx[e.id] = e;
+  return { group, ids };
+}
+
+/**
+ * 和已有的群组比对：文件里有、群组里没有的放进 fresh；群组里从 Splitwise 导来、文件里已经没有的放进 gone。
+ * 自己在这里记的账（有 cb）不参与比对。
+ */
+export function planUpdate(g, data, rates = {}, now = Date.now()) {
+  const all = Object.values(g.members).sort((a, b) => (a.del || 0) - (b.del || 0));
+  const extra = [];
+  const ids = data.people.map((n, i) => {
+    const m = all.find((x) => (x.x || x.name) === n);
+    if (m) return m.id;
+    extra.push({ id: newId('m', 8), name: n, x: n, c: now + i });
+    return extra.at(-1).id;
+  });
+  const members = { ...g.members, ...Object.fromEntries(extra.map((m) => [m.id, m])) };
+  const have = new Map();
+  for (const t of Object.values(g.tx).filter((x) => !x.cb).sort((a, b) => (a.del || 0) - (b.del || 0))) {
+    const k = keyOf(t, members);
+    have.set(k, [...(have.get(k) || []), t]);
+  }
+  const list = toTx(data, ids, members, g.meta.cur, new Proxy(rates, { get: (o, c) => o[c] || 1 }));
+  const fresh = list.filter((t) => !have.get(t.x)?.shift());
+  const done = settledBy(g);
+  const gone = [...have.values()].flat().filter((t) => !t.del && !t.ub && t.k !== 's' && !done.has(t.id));
+  return { g, extra, fresh, gone, same: list.length - fresh.length, known: ids.length - extra.length };
+}
+
+/** 这个文件以前导进过哪个群组；没有就返回 null。 */
+export function findSource(data, groups) {
+  return groups.map((g) => planUpdate(g, data))
+    .filter((p) => p.known > 1 && p.same && p.same * 2 >= Math.min(data.rows.length, Object.keys(p.g.tx).length))
+    .sort((a, b) => b.same - a.same)[0] || null;
 }

@@ -1,13 +1,13 @@
 // 本机存储与云端同步。界面只和这里打交道，不直接碰 localStorage 或网络。
-import { SYNC_URL } from './config.js?v=9';
+import { SYNC_URL } from './config.js?v=10';
 import {
   cleanGroup, cleanTx, cleanMember, mergeGroup, diffPaths, same, isId,
-} from './core.js?v=9';
+} from './core.js?v=10';
 
 const KEY = 'aa:g:';
 const groups = new Map();
 const listeners = new Set();
-let prefs = { me: {}, cloud: {}, seen: {}, name: '' };
+let prefs = { me: {}, cloud: {}, seen: {}, fold: {}, name: '', moved: 0 };
 let broken = false;
 
 const read = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
@@ -25,7 +25,7 @@ export const storageBroken = () => broken;
 
 export function load() {
   const p = read('aa:prefs');
-  if (p && typeof p === 'object') prefs = { me: p.me || {}, cloud: p.cloud || {}, seen: p.seen || {}, name: typeof p.name === 'string' ? p.name : '' };
+  if (p && typeof p === 'object') prefs = { me: p.me || {}, cloud: p.cloud || {}, seen: p.seen || {}, fold: p.fold || {}, name: typeof p.name === 'string' ? p.name : '', moved: p.moved || 0 };
   try {
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
@@ -48,6 +48,12 @@ export function setMe(id, mid) { prefs.me[id] = mid; savePrefs(); emit(); }
 /** 上次用的名字，下次建群或加入时自动填上。 */
 export const myName = () => prefs.name;
 export function setMyName(n) { prefs.name = n; savePrefs(); }
+/** 平账下面那段旧账是否收起来了。 */
+export const isFolded = (id) => !!prefs.fold[id];
+export function setFolded(id, v) { if (v) prefs.fold[id] = 1; else delete prefs.fold[id]; savePrefs(); emit(); }
+/** iPhone 上装好的 App 第一次打开时，把浏览器里的群组带过来；只带一次。 */
+export const hasMoved = () => !!prefs.moved;
+export function setMoved() { prefs.moved = 1; savePrefs(); }
 export function markSeen(id) { prefs.seen[id] = Date.now(); savePrefs(); }
 
 /** 改群组的唯一入口。fn 拿到一份副本，改完后自动盖时间戳、保存、上传。 */
@@ -60,9 +66,14 @@ export function commit(id, fn) {
     meta(patch) { g.meta = { ...g.meta, ...patch, u: stamp(old.meta) }; },
     member(m) { g.members[m.id] = cleanMember({ ...m, u: stamp(old.members[m.id]) }); },
     tx(t) {
-      const next = cleanTx({ ...t, ub: prefs.me[id], u: stamp(old.tx[t.id]) });
+      const next = cleanTx({ x: old.tx[t.id]?.x, ...t, ub: prefs.me[id], u: stamp(old.tx[t.id]) });
       if (!next) throw new Error('bad tx');
       g.tx[t.id] = next;
+    },
+    /** 导入或自动识别出来的记录，不算是谁改的。 */
+    auto(t) {
+      const next = cleanTx({ ...t, u: stamp(old.tx[t.id]) });
+      if (next) g.tx[t.id] = next;
     },
   });
   put(g);

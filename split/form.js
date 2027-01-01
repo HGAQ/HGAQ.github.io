@@ -2,9 +2,9 @@
 import {
   CURRENCIES, CATEGORIES, cur, cat, guessCategory, parseAmount, formatMoney, formatInput,
   splitExpense, apportion, toBase, members, isoDate, newId,
-} from './core.js?v=9';
-import { h, icon, iconBtn, tile, avatar, sheet, select, toast, dayText } from './ui.js?v=9';
-import { getGroup, getMe, commit } from './store.js?v=9';
+} from './core.js?v=10';
+import { h, icon, iconBtn, tile, avatar, sheet, select, toast, dayText } from './ui.js?v=10';
+import { getGroup, getMe, commit } from './store.js?v=10';
 
 const today = () => isoDate(new Date());
 export const fmtRate = (r) => String(Number(r.toPrecision(6)));
@@ -301,8 +301,8 @@ export function paymentForm(gid, { txId, from, to, a } = {}) {
       e.preventDefault();
       const { bad, tx } = check();
       if (bad) { amt.focus(); toast(bad); return; }
+      done(); // 先关面板，这笔还款正好让大家两清时，页面会接着把它认成平账
       if (!old) commit(gid, (x) => x.tx(tx));
-      done();
     },
   }, who, h('div.line.center', null, h('span.tile.cur', null, cur(code).sym.trim()), amt), dateChip(d, (v) => { d = v; auto?.touch(); }), saved), {
     full: true,

@@ -5,9 +5,11 @@
 - `core.js` 金额、拆分、最少转账、合并
 - `store.js` 本机存储和云端同步
 - `app.js` 页面，`form.js` 记一笔和还款，`owe.js` 谁欠谁的关系图
-- `splitwise.js` 读 Splitwise 导出的表格，`import.js` 导入界面
+- `settle.js` 平账。平账记录 `k: 's'` 里的 `ids` 是它结清的账，这些账不再算进余额；删掉记录就恢复
+- `splitwise.js` 读 Splitwise 导出的表格，`import.js` 导入界面；同一个群再导一次会更新原来的群组
+- `install.js` 装成手机 App。安卓装好后会出现在系统分享菜单里（`manifest.webmanifest` 的 `share_target`，由 `sw.js` 接收），iPhone 不支持
 - `icons.js` 图标，来自 Phosphor Icons（MIT）
-- 改了任何 js 或 css，把所有 `?v=9` 换成新的数字（`index.html`、各 import、`sw.js`），免得浏览器新旧文件混用
+- 改了任何 js 或 css，把所有 `?v=10` 换成新的数字（`index.html`、各 import、`sw.js`），免得浏览器新旧文件混用
 
 账目同时存在浏览器和 Firebase。没网也能记，联网后补传；同一条记录以最后修改的为准。汇率来自 [exchange-api](https://github.com/fawazahmed0/exchange-api)。
 

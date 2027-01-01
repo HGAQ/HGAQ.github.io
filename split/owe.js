@@ -1,8 +1,9 @@
 // 谁欠谁：关系图、列表、点开看明细
-import { cat, formatMoney, members, balances, directDebts, simplifyDebts, pairDetail, liveTx } from './core.js?v=9';
-import { h, svg, icon, tile, avatar, colorOf, money, sheet, dayText } from './ui.js?v=9';
-import { getMe } from './store.js?v=9';
-import { expenseForm, paymentForm } from './form.js?v=9';
+import { cat, formatMoney, members, balances, directDebts, simplifyDebts, pairDetail, liveTx } from './core.js?v=10';
+import { h, svg, icon, tile, avatar, colorOf, money, sheet, dayText } from './ui.js?v=10';
+import { getMe } from './store.js?v=10';
+import { expenseForm, paymentForm } from './form.js?v=10';
+import { settleSheet } from './settle.js?v=10';
 
 let mode = 'direct'; // direct：按账单，每笔都能查；simple：合并成最少的转账次数
 let focus = null; // 点了头像后只看这个人的
@@ -39,7 +40,8 @@ export function owePage(g, redraw) {
     h('ul.rows.net', null, seen.map((e) => h('li', null, h('button.row', { type: 'button', onclick: () => open(e) },
       h('span.pair', null, avatar(g.members[e.from]), icon('arrow-right'), avatar(g.members[e.to])),
       h('span.grow.who-row', null, `${You(g, e.from)} ${verb(g, e.from, 'owes', 'owe')} ${you(g, e.to)}`, edges === direct ? offset(g, e) : null),
-      money(e.a, g.meta.cur, `strong ${toneOf(g, e)}`), h('span.muted', null, icon('caret-right')))))));
+      money(e.a, g.meta.cur, `strong ${toneOf(g, e)}`), h('span.muted', null, icon('caret-right')))))),
+    h('button.primary.pay.all', { type: 'button', onclick: () => settleSheet(g.id) }, icon('check-circle'), 'Settle up'));
 }
 
 /** 互相都垫过钱时，写出是怎么抵的。 */

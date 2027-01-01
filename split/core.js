@@ -179,7 +179,74 @@ export function txNet(tx, base) {
   return net;
 }
 
-export const liveTx = (g) => Object.values(g.tx).filter((t) => !t.del);
+const byTime = (a, b) => (a.d !== b.d ? (a.d < b.d ? -1 : 1) : a.c - b.c || (a.id < b.id ? -1 : 1));
+/** 没删掉的花费和还款，不含平账记录。 */
+export const liveTx = (g) => Object.values(g.tx).filter((t) => !t.del && t.k !== 's');
+
+// ---------- 平账 ----------
+// 平账记录 k:'s' 记下「这次结清了哪几笔」(ids) 和「谁付给谁」(p)。被结清的账不再算进余额，
+// 所以之后补录的旧账、两个人同时点了平账，都不会把数字弄乱；删掉平账记录就恢复原样。
+
+/** Map：账单编号 → 结清它的那次平账。 */
+export function settledBy(g) {
+  const out = new Map();
+  const list = Object.values(g.tx).filter((t) => t.k === 's' && !t.del).sort((a, b) => a.c - b.c || (a.id < b.id ? -1 : 1));
+  for (const e of list) {
+    for (const id of e.ids.split(' ')) {
+      const t = g.tx[id];
+      if (t && !t.del && t.k !== 's' && !out.has(id)) out.set(id, e);
+    }
+  }
+  return out;
+}
+/** 有效的平账，新的在前。 */
+export const evens = (g) => [...new Set(settledBy(g).values())].sort((a, b) => byTime(b, a));
+/** 还没结清的账。余额只看这些。 */
+export function openTx(g) {
+  const done = settledBy(g);
+  return liveTx(g).filter((t) => !done.has(t.id));
+}
+
+/** 把现在没结清的账一次平掉；已经两清时返回 null。 */
+export function settleAll(g, { id, d, c, cb }) {
+  const p = simplifyDebts(balances(g)).map(({ from, to, a }) => ({ f: from, t: to, a }));
+  return p.length ? { id, k: 's', d, c, cb, cur: g.meta.cur, p, ids: openTx(g).map((t) => t.id).join(' ') } : null;
+}
+
+const SETTLE = /\b(even|settle\w*|(pay|paid) ?back|repa(y|id)\w*|reimburs\w*|venmo|zelle|cash ?app|paypal|transfer)\b|平账|平帐|结清|结账|结帐|清账|清帐|还款|还钱|转账|转帐/i;
+/** 一笔账其实是「谁把钱还给谁」时，返回 { f, t, a }：还款，或者名字像平账、且付款人自己一分不摊的账。 */
+function asTransfer(t) {
+  if (t.k === 'p') return { f: t.from, t: t.to, a: t.a };
+  if (t.k !== 'e' || !SETTLE.test(t.t)) return null;
+  const net = Object.entries(txNet({ ...t, r: 1 }, t.cur)).filter(([, v]) => v);
+  const plus = net.find(([, v]) => v === t.a);
+  const minus = net.find(([, v]) => v === -t.a);
+  return net.length === 2 && plus && minus ? { f: plus[0], t: minus[0], a: t.a } : null;
+}
+
+/**
+ * 找出已经发生过的平账：按时间顺序累加，某笔还款之后所有人正好归零，那笔就是平账。
+ * 返回要替换成平账记录的账（编号不变）。各币种分别归零也算，免得汇率的零头挡住。
+ */
+export function findEvens(g) {
+  const out = [];
+  let own = {};
+  let base = {};
+  let ids = [];
+  const add = (sum, net, code) => { for (const [id, v] of Object.entries(net)) sum[code + id] = (sum[code + id] || 0) + v; };
+  const flat = (sum) => Object.values(sum).every((v) => !v);
+  for (const t of openTx(g).sort(byTime)) {
+    const was = flat(base) || flat(own);
+    add(own, txNet({ ...t, r: 1 }, t.cur), t.cur);
+    add(base, txNet(t, g.meta.cur), '');
+    const p = !was && (flat(own) || flat(base)) ? asTransfer(t) : null;
+    if (!p) { ids.push(t.id); continue; }
+    out.push({ id: t.id, k: 's', d: t.d, c: t.c, u: t.u, cb: t.cb, x: t.x, cur: t.cur, t: t.t, p: [p], ids: ids.join(' ') });
+    own = {}; base = {}; ids = [];
+  }
+  return out;
+}
+
 export const members = (g) =>
   Object.values(g.members).filter((m) => !m.del).sort((a, b) => a.c - b.c || (a.id < b.id ? -1 : 1));
 
@@ -187,7 +254,7 @@ export const members = (g) =>
 
 export function balances(g) {
   const net = Object.fromEntries(Object.keys(g.members).map((id) => [id, 0]));
-  for (const t of liveTx(g)) {
+  for (const t of openTx(g)) {
     for (const [id, v] of Object.entries(txNet(t, g.meta.cur))) net[id] = (net[id] || 0) + v;
   }
   return net;
@@ -229,7 +296,7 @@ export function directDebts(g) {
     if (v > 0) (owe[from] ||= {})[to] = v;
     if (v < 0) (owe[to] ||= {})[from] = -v;
   };
-  for (const t of liveTx(g)) for (const d of txDebts(t, g.meta.cur)) add(d.from, d.to, d.a);
+  for (const t of openTx(g)) for (const d of txDebts(t, g.meta.cur)) add(d.from, d.to, d.a);
   const next = (id) => Object.keys(owe[id] || {}).sort();
   const findCycle = () => {
     const done = new Set();
@@ -261,7 +328,7 @@ export function directDebts(g) {
  */
 export function pairDetail(g, from, to) {
   const out = { lent: [], back: [], paid: [], lentSum: 0, backSum: 0, paidSum: 0, net: 0 };
-  for (const t of liveTx(g)) {
+  for (const t of openTx(g)) {
     for (const d of txDebts(t, g.meta.cur)) {
       const fwd = d.from === from && d.to === to;
       if (!fwd && !(d.from === to && d.to === from)) continue;
@@ -368,6 +435,7 @@ const amounts = (o, neg = false) => {
 export function cleanMember(m) {
   if (!m || !isId('m', m.id)) return null;
   const o = { id: m.id, name: str(m.name, 40) || 'Unnamed', c: time(m.c), u: time(m.u) };
+  if (m.x) o.x = str(m.x, 40); // 在 Splitwise 里的名字，改名后还能认出来
   if (m.del) o.del = 1;
   return o;
 }
@@ -375,7 +443,7 @@ export function cleanMember(m) {
 export function cleanTx(t) {
   if (!t || !isId('t', t.id)) return null;
   const o = {
-    id: t.id, k: t.k === 'p' ? 'p' : 'e', a: int(t.a), cur: CUR.has(t.cur) ? t.cur : 'USD',
+    id: t.id, k: t.k === 'p' || t.k === 's' ? t.k : 'e', a: int(t.a), cur: CUR.has(t.cur) ? t.cur : 'USD',
     r: Number.isFinite(t.r) && t.r > 0 ? t.r : 1, d: /^\d{4}-\d\d-\d\d$/.test(t.d) ? t.d : '1970-01-01',
     c: time(t.c), u: time(t.u),
   };
@@ -383,7 +451,15 @@ export function cleanTx(t) {
   if (isId('m', t.cb)) o.cb = t.cb;
   if (isId('m', t.ub)) o.ub = t.ub;
   if (t.n) o.n = str(t.n, 500);
+  if (t.x) o.x = str(t.x, 20); // 导入时那一行的指纹，再次导入时用来认出同一笔
   if (t.del) o.del = 1;
+  if (o.k === 's') {
+    o.p = Object.values(t.p || {}).filter((p) => p && isId('m', p.f) && isId('m', p.t) && Number.isSafeInteger(p.a) && p.a > 0).map(({ f, t: to, a }) => ({ f, t: to, a }));
+    o.ids = [...new Set(str(t.ids, 1e6).split(' ').filter((id) => isId('t', id)))].sort().join(' ');
+    o.a = o.p.reduce((s, p) => s + p.a, 0);
+    if (t.t) o.t = str(t.t, 80);
+    return o.p.length && o.ids ? o : null;
+  }
   if (o.k === 'p') {
     if (!isId('m', t.from) || !isId('m', t.to)) return null;
     o.from = t.from; o.to = t.to;

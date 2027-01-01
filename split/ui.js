@@ -1,7 +1,7 @@
 // 小工具：建节点、图标、头像、提示条、面板。
 // 所有来自用户的文字都走 textContent，不拼 HTML。
-import { formatMoney } from './core.js?v=9';
-import { ICONS } from './icons.js?v=9';
+import { formatMoney } from './core.js?v=10';
+import { ICONS } from './icons.js?v=10';
 
 const SVG = 'http://www.w3.org/2000/svg';
 
@@ -115,5 +115,5 @@ export async function copyText(text) {
 export function dayText(iso) {
   const [y, m, d] = iso.split('-').map(Number);
   const name = (month) => new Date(y, m - 1, d).toLocaleDateString('en-US', { month });
-  return { m: name('short'), d: String(d), md: `${name('short')} ${d}`, ym: y === new Date().getFullYear() ? name('long') : `${name('long')} ${y}` };
+  return { m: name('short'), d: String(d), md: `${name('short')} ${d}`, full: `${name('short')} ${d}, ${y}`, ym: y === new Date().getFullYear() ? name('long') : `${name('long')} ${y}` };
 }
