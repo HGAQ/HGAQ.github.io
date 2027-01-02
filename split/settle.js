@@ -1,8 +1,8 @@
 // 平账：一键结清、平账详情、已结清账单的只读详情
-import { cat, formatMoney, balances, simplifyDebts, openTx, liveTx, settledBy, settleAll, ledger, isoDate, newId } from './core.js?v=10';
-import { h, icon, tile, avatar, money, sheet, toast, dayText } from './ui.js?v=10';
-import { getGroup, getMe, commit } from './store.js?v=10';
-import { restoreTx } from './form.js?v=10';
+import { cat, formatMoney, balances, simplifyDebts, openTx, liveTx, settledBy, settleAll, ledger, isoDate, newId } from './core.js?v=11';
+import { h, icon, tile, avatar, money, sheet, toast, dayText } from './ui.js?v=11';
+import { getGroup, getMe, commit } from './store.js?v=11';
+import { restoreTx } from './form.js?v=11';
 
 const You = (g, id) => (id === getMe(g.id) ? 'You' : g.members[id]?.name || '?');
 const you = (g, id) => (id === getMe(g.id) ? 'you' : g.members[id]?.name || '?');

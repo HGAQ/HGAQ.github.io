@@ -1,7 +1,7 @@
 // 小工具：建节点、图标、头像、提示条、面板。
 // 所有来自用户的文字都走 textContent，不拼 HTML。
-import { formatMoney } from './core.js?v=10';
-import { ICONS } from './icons.js?v=10';
+import { formatMoney } from './core.js?v=11';
+import { ICONS } from './icons.js?v=11';
 
 const SVG = 'http://www.w3.org/2000/svg';
 

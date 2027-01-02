@@ -1,9 +1,9 @@
 // 从 Splitwise 导入：选导出的表格（或从别的 App 分享过来），核对，建成新群组；导过的就更新原来那个
-import { h, icon, avatar, sheet, toast } from './ui.js?v=10';
-import * as store from './store.js?v=10';
-import { fetchRate, fmtRate } from './form.js?v=10';
-import { findEvens } from './core.js?v=10';
-import { readSplitwise, buildGroup, planUpdate, findSource } from './splitwise.js?v=10';
+import { h, icon, avatar, sheet, toast } from './ui.js?v=11';
+import * as store from './store.js?v=11';
+import { fetchRate, fmtRate } from './form.js?v=11';
+import { findEvens } from './core.js?v=11';
+import { readSplitwise, buildGroup, planUpdate, findSource } from './splitwise.js?v=11';
 
 const some = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
 

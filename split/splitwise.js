@@ -2,7 +2,7 @@
 // 每行：日期、内容、类别、金额、币种，后面每人一列净额（付的 − 该付的）；最后一行是各人的总余额。
 import {
   cur, CURRENCIES, guessCategory, splitExpense, apportion, toBase, newId, hash, txNet, findEvens, settledBy,
-} from './core.js?v=10';
+} from './core.js?v=11';
 
 const KNOWN = new Set(CURRENCIES.map((c) => c.code));
 const CATS = {

@@ -1,14 +1,16 @@
 import {
   CURRENCIES, TYPES, groupType, cat, formatMoney, members, balances, directDebts, myTotals, txNet, liveTx, ledger, newId, unpackGroup,
   settledBy, evens, findEvens,
-} from './core.js?v=10';
-import { h, icon, iconBtn, tile, avatar, money, toast, sheet, select, copyText, dayText, assignColors } from './ui.js?v=10';
-import * as store from './store.js?v=10';
-import { expenseForm, paymentForm, restoreTx } from './form.js?v=10';
-import { owePage } from './owe.js?v=10';
-import { importSplitwise, importShared } from './import.js?v=10';
-import { settleSheet, evenSheet, billSheet, evenText } from './settle.js?v=10';
-import { isApp, canInstall, install, onInstallChange, moveIn } from './install.js?v=10';
+} from './core.js?v=11';
+import { h, icon, iconBtn, tile, avatar, money, toast, sheet, select, copyText, dayText, assignColors } from './ui.js?v=11';
+import * as store from './store.js?v=11';
+import { expenseForm, paymentForm, restoreTx } from './form.js?v=11';
+import { owePage } from './owe.js?v=11';
+import { importSplitwise, importShared } from './import.js?v=11';
+import { settleSheet, evenSheet, billSheet, evenText } from './settle.js?v=11';
+import { isApp, canInstall, install, installBar, onInstallChange, moveIn } from './install.js?v=11';
+import { account, onSignedOut, sync as syncAccount } from './account.js?v=11';
+import { accountSheet } from './login.js?v=11';
 
 const root = document.getElementById('app');
 const go = (hash, replace) => {
@@ -43,7 +45,7 @@ function render() {
   }
   if (g) { assignColors(g); store.watch(g.id); } else store.unwatch();
   document.title = g ? g.meta.name : 'Split';
-  root.replaceChildren(store.storageBroken() ? h('p.banner', { role: 'alert' }, 'Nothing can be saved here. Turn off private browsing.') : '', !g ? homePage() : tab === 'owe' ? owePage(g, render) : groupPage(g));
+  root.replaceChildren(store.storageBroken() ? h('p.banner', { role: 'alert' }, 'Nothing can be saved here. Turn off private browsing.') : '', installBar() || '', !g ? homePage() : tab === 'owe' ? owePage(g, render) : groupPage(g));
   return undefined;
 }
 
@@ -54,8 +56,8 @@ function homePage() {
   if (!gs.length) {
     return h('main.blank', null, h('img', { src: 'icon.svg', alt: '', width: 88, height: 88 }), h('h1', null, 'Split'),
       h('button.primary', { type: 'button', onclick: newGroup }, icon('plus'), 'New group'),
-      h('button.textual', { type: 'button', onclick: fromSplitwise }, icon('download-simple'), 'Import from Splitwise'),
-      canInstall() ? h('button.textual', { type: 'button', onclick: install }, icon('device-mobile'), 'Install app') : null);
+      store.cloudReady ? h('button.textual', { type: 'button', onclick: openAccount }, icon('user-circle'), account() ? account().user : 'Sign in') : null,
+      h('button.textual', { type: 'button', onclick: fromSplitwise }, icon('download-simple'), 'Import from Splitwise'));
   }
   const tot = {};
   for (const g of gs) {
@@ -64,7 +66,8 @@ function homePage() {
   }
   const sums = Object.entries(tot).filter(([, v]) => v);
   return h('main', null,
-    h('header.bar', null, h('h1', null, 'Split'), iconBtn('plus', 'New group', newGroup)),
+    h('header.bar', null, h('h1', null, 'Split'),
+      store.cloudReady ? iconBtn('user-circle', 'Account', openAccount, { class: account() ? 'in' : '' }) : null, iconBtn('plus', 'New group', newGroup)),
     h('p.total', null, sums.length ? sums.map(([c, v]) => h('span', { class: tone(v) }, owe(v), ' ', money(Math.abs(v), c))) : 'All settled up'),
     h('ul.rows.groups', null, gs.map((g) => {
       const me = store.getMe(g.id);
@@ -72,14 +75,18 @@ function homePage() {
       return h('li', null, h('a.row', { href: `#/g/${g.id}` }, typeTile(g, 'lg'), h('span.grow.name', null, g.meta.name),
         v ? h('span.amt', { class: tone(v) }, h('small', null, owe(v)), money(Math.abs(v), g.meta.cur)) : h('span.muted', null, icon('check'))));
     })),
-    canInstall() ? h('div.row.get-app', null, h('img', { src: 'icon.svg', alt: '', width: 48, height: 48 }), h('span.grow.name', null, 'Split app'),
-      h('button.small-btn', { type: 'button', onclick: install }, 'Install')) : null);
+    h('div.tips', null,
+      store.cloudReady && !account() ? h('div.row', null, tile('user-circle', 'tip', 'lg'), h('span.grow', null, h('span.name', null, 'Save your groups'), h('small.muted', null, 'Get them back on any phone')),
+        h('button.small-btn', { type: 'button', onclick: () => accountSheet(render, true) }, 'Sign up')) : null,
+      canInstall() && store.barHidden() ? h('div.row', null, h('img', { src: 'icon.svg', alt: '', width: 48, height: 48 }), h('span.grow.name', null, 'Split app'),
+        h('button.small-btn', { type: 'button', onclick: install }, 'Install')) : null));
 }
 
 const tone = (v) => (v > 0 ? 'pos' : v < 0 ? 'neg' : 'muted');
 const owe = (v) => (v > 0 ? 'you are owed' : 'you owe');
 const splitNames = (s) => [...new Set(s.split(/[,，、;；\n]+/).map((x) => x.trim().slice(0, 40)).filter(Boolean))];
 
+const openAccount = () => accountSheet(render);
 const fromSplitwise = () => importSplitwise((id) => go(`#/g/${id}`));
 
 function newGroup() {
@@ -362,6 +369,7 @@ async function openAll(list) {
 store.load();
 store.onChange(render);
 onInstallChange(render);
+onSignedOut(() => { render(); toast('Password changed. Sign in again.'); });
 addEventListener('hashchange', () => {
   store.forgetLeft(); // 重新点开链接就是想再加入
   const [page, id] = route();
@@ -371,4 +379,5 @@ addEventListener('hashchange', () => {
 });
 render();
 store.refreshAll();
+syncAccount();
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});

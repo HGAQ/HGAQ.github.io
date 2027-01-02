@@ -1,13 +1,13 @@
 // 本机存储与云端同步。界面只和这里打交道，不直接碰 localStorage 或网络。
-import { SYNC_URL } from './config.js?v=10';
+import { SYNC_URL } from './config.js?v=11';
 import {
   cleanGroup, cleanTx, cleanMember, mergeGroup, diffPaths, same, isId,
-} from './core.js?v=10';
+} from './core.js?v=11';
 
 const KEY = 'aa:g:';
 const groups = new Map();
 const listeners = new Set();
-let prefs = { me: {}, cloud: {}, seen: {}, fold: {}, name: '', moved: 0 };
+let prefs = { me: {}, cloud: {}, seen: {}, fold: {}, name: '', moved: 0, nobar: 0 };
 let broken = false;
 
 const read = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
@@ -25,7 +25,7 @@ export const storageBroken = () => broken;
 
 export function load() {
   const p = read('aa:prefs');
-  if (p && typeof p === 'object') prefs = { me: p.me || {}, cloud: p.cloud || {}, seen: p.seen || {}, fold: p.fold || {}, name: typeof p.name === 'string' ? p.name : '', moved: p.moved || 0 };
+  if (p && typeof p === 'object') prefs = { me: p.me || {}, cloud: p.cloud || {}, seen: p.seen || {}, fold: p.fold || {}, name: typeof p.name === 'string' ? p.name : '', moved: p.moved || 0, nobar: p.nobar || 0 };
   try {
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
@@ -44,7 +44,10 @@ export const getMe = (id) => {
   return groups.get(id)?.members[m] && !groups.get(id).members[m].del ? m : null;
 };
 const savePrefs = () => write('aa:prefs', prefs);
-export function setMe(id, mid) { prefs.me[id] = mid; savePrefs(); emit(); }
+/** 加入、退出群组或换了「我是谁」时通知账号（account.js）。fn(群组编号, 是否退出)。下面几处的 quiet 表示这是账号自己同步来的，不用再通知。 */
+let membership = () => {};
+export const onMembership = (fn) => { membership = fn; };
+export function setMe(id, mid, quiet) { prefs.me[id] = mid; savePrefs(); if (!quiet) membership(id); emit(); }
 /** 上次用的名字，下次建群或加入时自动填上。 */
 export const myName = () => prefs.name;
 export function setMyName(n) { prefs.name = n; savePrefs(); }
@@ -54,6 +57,9 @@ export function setFolded(id, v) { if (v) prefs.fold[id] = 1; else delete prefs.
 /** iPhone 上装好的 App 第一次打开时，把浏览器里的群组带过来；只带一次。 */
 export const hasMoved = () => !!prefs.moved;
 export function setMoved() { prefs.moved = 1; savePrefs(); }
+/** 顶上的安装提示条关掉了。 */
+export const barHidden = () => !!prefs.nobar;
+export function hideBar() { prefs.nobar = 1; savePrefs(); emit(); }
 export function markSeen(id) { prefs.seen[id] = Date.now(); savePrefs(); }
 
 /** 改群组的唯一入口。fn 拿到一份副本，改完后自动盖时间戳、保存、上传。 */
@@ -88,6 +94,7 @@ export function addGroup(g, me) {
   if (me) prefs.me[g.id] = me;
   prefs.seen[g.id] = Date.now();
   savePrefs();
+  membership(g.id);
   emit();
 }
 
@@ -99,7 +106,7 @@ export function absorb(incoming) {
   put(merged);
   prefs.seen[merged.id] = Date.now();
   savePrefs();
-  if (old) push(merged.id, old);
+  if (old) push(merged.id, old); else membership(merged.id);
   emit();
   return { isNew: !old, changed: n };
 }
@@ -109,13 +116,14 @@ const left = new Set();
 export const hasLeft = (id) => left.has(id);
 export const forgetLeft = () => left.clear();
 
-export function removeLocal(id) {
+export function removeLocal(id, quiet) {
   left.add(id);
   groups.delete(id);
   write(KEY + id, null);
   for (const k of ['me', 'cloud', 'seen']) delete prefs[k][id];
   savePrefs();
   if (live?.id === id) unwatch();
+  if (!quiet) membership(id, true);
   emit();
 }
 
@@ -151,6 +159,14 @@ async function patch(id, paths) {
   const r = await fetch(url(id), { method: 'PATCH', body: JSON.stringify(paths) });
   if (!r.ok) throw new Error('HTTP ' + r.status);
 }
+
+/** 账号的加密清单，放在 a 开头的编号下面，和群组用同一套数据库规则。 */
+export async function cloudGet(id) {
+  const r = await fetch(`${base}/splits/${id}/meta.json`, { cache: 'no-store' });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return r.json();
+}
+export const cloudPut = (id, meta) => patch(id, { meta });
 
 const running = new Map();
 /** 拉下来、合并、把本机更新的部分传上去。同一群组同时只跑一个，期间的新请求合成下一次。 */
@@ -188,14 +204,15 @@ export async function enableCloud(id) {
   return syncStatus(id) === 'ok';
 }
 
-/** 打开 #/join/<id>：先从云端取，取不到时用本机已有的。 */
-export async function joinCloud(id) {
+/** 打开 #/join/<id>：先从云端取，取不到时用本机已有的。quiet：不算刚看过，首页排序不变。 */
+export async function joinCloud(id, quiet) {
   if (!cloudReady || !isId('g', id)) return 'bad';
   const had = prefs.cloud[id];
+  const here = groups.has(id);
   left.delete(id);
   prefs.cloud[id] = 1;
   await reconcile(id);
-  if (groups.has(id)) { prefs.seen[id] = Date.now(); savePrefs(); return 'ok'; }
+  if (groups.has(id)) { if (!quiet) prefs.seen[id] = Date.now(); savePrefs(); if (!here && !quiet) membership(id); return 'ok'; }
   if (!had) delete prefs.cloud[id];
   return syncStatus(id) === 'off' ? 'offline' : 'missing';
 }

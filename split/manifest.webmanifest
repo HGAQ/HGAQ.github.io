@@ -11,6 +11,11 @@
   "background_color": "#FFFFFF",
   "theme_color": "#08805A",
   "categories": ["finance"],
+  "related_applications": [{ "platform": "webapp", "url": "https://hgaq.github.io/split/manifest.webmanifest" }],
+  "screenshots": [
+    { "src": "shot-1.png", "sizes": "780x1560", "type": "image/png", "form_factor": "narrow", "label": "Bills" },
+    { "src": "shot-2.png", "sizes": "780x1560", "type": "image/png", "form_factor": "narrow", "label": "Who owes who" }
+  ],
   "icons": [
     { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },

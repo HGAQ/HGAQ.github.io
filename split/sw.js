@@ -1,7 +1,7 @@
 // 联网时总是用最新版本，断网时用上次存下的，所以离线也能打开和记账。
-const CACHE = 'aa-v10';
-const V = '?v=10'; // 和 index.html、各 import 里的版本号保持一致
-const FILES = ['./', ...['app.js', 'core.js', 'form.js', 'owe.js', 'settle.js', 'install.js', 'import.js', 'splitwise.js', 'store.js', 'ui.js', 'icons.js', 'config.js', 'style.css'].map((f) => f + V), 'icon.svg', 'manifest.webmanifest'];
+const CACHE = 'aa-v11';
+const V = '?v=11'; // 和 index.html、各 import 里的版本号保持一致
+const FILES = ['./', ...['app.js', 'core.js', 'form.js', 'owe.js', 'settle.js', 'install.js', 'account.js', 'login.js', 'import.js', 'splitwise.js', 'store.js', 'ui.js', 'icons.js', 'config.js', 'style.css'].map((f) => f + V), 'icon.svg', 'manifest.webmanifest'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'no-cache' })))).then(() => self.skipWaiting()));
